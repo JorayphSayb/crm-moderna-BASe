@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CRM Regional</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f4f1;--card:#fff;--ink:#17202a;--mut:#5d6b78;--line:#dde2dc;--pri:#0f6b5c;--priInk:#fff;--bad:#b3261e;--soft:#e4efe9}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1512;--card:#18211d;--ink:#e8eee9;--mut:#9aa8a1;--line:#2a3730;--pri:#43c2a6;--priInk:#06201a;--bad:#f2877f;--soft:#1f3029}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:16px;line-height:1.4}
+.app{max-width:480px;margin:0 auto;min-height:100vh;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 8px}.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 5px}
+input{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.btn{font:inherit;cursor:pointer;background:var(--pri);color:var(--priInk);border:0;border-radius:12px;padding:13px 16px;font-weight:700;width:100%;margin-top:18px}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn:disabled{opacity:.6}
+.err{color:var(--bad);font-weight:700;margin-top:12px}.ok{color:var(--pri);font-weight:700}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Endereço e chave PÚBLICA (anon) do projeto. É seguro ficar aqui: quem protege os dados é o login.
+const CFG={url:'https://bvdixfwpywhunmzlxzkm.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2ZGl4ZndweXdodW5temx4emttIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMDY0NTMsImV4cCI6MjExMTc4MjQ1M30.VTuO17_4WigRx2pIxEpImavI35wWIb0k_3G-TSswzxY'};
+const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');
+const PAPEL={consultor:'Consultor(a)',coordenador:'Coordenador(a)',supervisor:'Supervisor(a)',gerente:'Gerente',admin:'Administrador'};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function erroLogin(m){m=(m||'').toLowerCase();return m.includes('invalid login')?'E-mail ou senha incorretos.':m.includes('network')||m.includes('fetch')?'Sem conexão. Verifique a internet e tente de novo.':'Não foi possível entrar. Tente de novo.'}
+function login(msg){
+app.innerHTML=`<h1>CRM Regional</h1><p class="mut">Bahia · Alagoas · Sergipe</p>
+<form id="f" class="card" style="margin-top:24px"><label for="em">E-mail</label><input id="em" type="email" autocomplete="username" required>
+<label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>
+<div class="err" id="er" role="alert">${esc(msg||'')}</div><button class="btn" id="bt">Entrar</button></form>`;
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const bt=document.getElementById('bt');bt.disabled=true;bt.textContent='Entrando...';
+const {error}=await sb.auth.signInWithPassword({email:document.getElementById('em').value.trim(),password:document.getElementById('pw').value});
+if(error){document.getElementById('er').textContent=erroLogin(error.message);bt.disabled=false;bt.textContent='Entrar'}}}
+async function conta(tabela){const r=await sb.from(tabela).select('*',{count:'exact',head:true});return r.error?'erro':r.count}
+async function home(user){
+app.innerHTML='<p class="mut">Carregando...</p>';
+const p=await sb.from('perfis').select('nome,papel,ativo').eq('id',user.id).maybeSingle();
+if(p.error){app.innerHTML=`<h1>Algo deu errado</h1><p class="err">${esc(p.error.message)}</p><button class="btn sec" id="sair">Sair</button>`;document.getElementById('sair').onclick=()=>sb.auth.signOut();return}
+if(!p.data||p.data.ativo===false){app.innerHTML=`<h1>Acesso não liberado</h1><p>Seu login existe, mas ainda não tem perfil de acesso. Avise o administrador.</p><button class="btn sec" id="sair">Sair</button>`;document.getElementById('sair').onclick=()=>sb.auth.signOut();return}
+const [c,m,e,s]=await Promise.all([sb.from('campanhas').select('nome,ativa'),conta('municipios'),conta('escolas'),conta('secretarias')]);
+app.innerHTML=`<h1>Olá, ${esc(p.data.nome.split(' ')[0])}</h1><p class="mut">${esc(PAPEL[p.data.papel]||p.data.papel)}</p>
+<div class="card" style="margin-top:20px"><b class="ok">Conectado ao banco de dados</b>
+<div class="mut" style="margin-bottom:8px">Teste da conexão: o que o seu perfil enxerga.</div>
+<div class="row"><span>Campanhas</span><b>${c.error?'erro':esc((c.data||[]).map(x=>x.nome).join(', '))||'nenhuma'}</b></div>
+<div class="row"><span>Municípios</span><b>${m}</b></div><div class="row"><span>Secretarias</span><b>${s}</b></div><div class="row"><span>Escolas</span><b>${e}</b></div></div>
+<p class="mut">As telas de visitas, materiais e metas serão ligadas nas próximas etapas.</p>
+<button class="btn sec" id="sair">Sair</button>`;
+document.getElementById('sair').onclick=()=>sb.auth.signOut()}
+sb.auth.onAuthStateChange((ev,ses)=>{if(ses&&ses.user)home(ses.user);else login()});
+sb.auth.getSession().then(r=>{if(!r.data.session)login()});
+</script>
+</body>
+</html>
