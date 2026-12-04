@@ -30,8 +30,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}
 .back{background:none;border:0;color:var(--pri);font-weight:700;padding:0 0 8px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));z-index:6}
-nav div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-nav button{border:0;background:none;padding:10px 4px;border-radius:10px;font-weight:700;color:var(--mut)}nav button.on{color:var(--pri);background:var(--soft)}
+nav div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+nav button{border:0;background:none;padding:10px 2px;font-size:13px;border-radius:10px;font-weight:700;color:var(--mut)}nav button.on{color:var(--pri);background:var(--soft)}
 .toast{position:fixed;left:16px;right:16px;bottom:90px;max-width:448px;margin:0 auto;background:var(--ink);color:var(--bg);padding:13px 16px;border-radius:12px;z-index:9;display:none}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 </style>
@@ -67,7 +67,7 @@ all(()=>sb.from('escolas').select('id,codigo,nome,municipio_id,localizacao,class
 all(()=>sb.from('secretarias').select('id,municipio_id,classificacao,municipios!inner(campanha_id)').eq('municipios.campanha_id',c)),
 all(()=>sb.from('visitas').select('id,escola_id,secretaria_id,data_visita,hora_inicio,tipo_atividade,tipo_visita,observacoes,proximo_passo,data_retorno,retorno_feito,lancada_crm').eq('campanha_id',c)),
 sb.from('opcoes').select('lista,valor,ordem').eq('ativo',true).order('ordem'),
-sb.from('materiais').select('id,titulo,tipo,url,categoria').eq('ativo',true).order('titulo')]);
+sb.from('materiais').select('id,titulo,tipo,url,categoria,fixado').eq('ativo',true).order('titulo')]);
 const MU={};mu.forEach(m=>MU[m.id]=m);const V={};vi.forEach(x=>{const k=(x.escola_id?'e:':'s:')+(x.escola_id||x.secretaria_id);(V[k]=V[k]||[]).push(x)});
 Object.values(V).forEach(l=>l.sort((a,b)=>b.data_visita.localeCompare(a.data_visita)));
 const L=[...es.map(e=>({k:'e:'+e.id,t:'e',n:e.nome,m:e.municipio_id,c:e.classificacao,e})),...se.map(s=>({k:'s:'+s.id,t:'s',n:'Secretaria de Educação de '+(MU[s.municipio_id]?.nome||''),m:s.municipio_id,c:s.classificacao||MU[s.municipio_id]?.classificacao,s}))];
@@ -84,7 +84,7 @@ function hoje(){const L=[...ST.D.L].filter(x=>x.t==='s'||'ABC'.includes(x.c)).so
 return `<div class="card"><b>${esc(ST.perfil.nome.split(' ')[0])}, esta é a sua carteira</b><div class="mut">${n.length} escolas · ${ST.D.L.length-n.length} secretarias · ${nv} escolas nunca visitadas</div></div>
 <h2>Escolas e secretarias sem visita</h2><p class="mut" style="margin:0 0 8px">As nunca visitadas vêm primeiro, depois as que estão há mais tempo sem visita.</p>${L.map(item).join('')||'<p class="mut">Nenhum local na carteira desta campanha.</p>'}
 <button class="btn sec" onclick="go('visitas')">Ver todos</button>
-${retornosHtml()}<div class="note">Metas e materiais chegam nas próximas etapas.</div>`}
+${retornosHtml()}<div class="note">Metas e o painel do supervisor chegam nas próximas etapas.</div>`}
 function listaHtml(){const f=ST.f,q=f.q.toLowerCase(),l=ST.D.L.filter(x=>x.n.toLowerCase().includes(q)&&(!f.m||x.m===f.m)&&(!f.t||x.t===f.t)&&(!f.s||(f.s==='v'?dias(x.k)!==null:f.s==='n'?dias(x.k)===null:dias(x.k)!==null&&dias(x.k)>30))).sort(ord);
 return `<p class="mut">${l.length} locais${l.length>100?' · mostrando os 100 primeiros, use os filtros':''}</p>${l.slice(0,100).map(item).join('')||'<p class="mut">Nada encontrado. Tente outro filtro.</p>'}`}
 function setF(k,v){ST.f[k]=v;if(k==='q'){$('#lista').innerHTML=listaHtml()}else render()}
@@ -124,9 +124,9 @@ return `<div class="card">${kv('Nome',p.nome)}${kv('Perfil',PAPEL[p.papel]||p.pa
 <div style="margin-top:8px">${['A','B','C','D'].map(c=>`<span class="tag"><span class="chip ${c}" style="margin-right:4px">${c}</span>${cl(c)}</span>`).join('')}</div></div>
 <h2>Cidades</h2>${mu.map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.n} escolas · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}
 <button class="btn sec" onclick="sb.auth.signOut()">Sair</button>`}
-function render(){const T={hoje:'Hoje',visitas:'Visitas',det:'Detalhe',perfil:'Perfil',novo:'Lançar visita',vis:'Visita'};
+function render(){const T={hoje:'Hoje',visitas:'Visitas',det:'Detalhe',perfil:'Perfil',novo:'Lançar visita',vis:'Visita',materiais:'Materiais',mform:'Material'};
 const cs=ST.camps.length>1?`<select aria-label="Campanha" style="width:auto;padding:8px" onchange="trocaCamp(this.value)">${ST.camps.map(c=>`<option value="${c.id}" ${c.id===ST.camp?'selected':''}>${esc(c.nome)}</option>`).join('')}</select>`:'';
-app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header><main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml}[ST.tab]()}</main><nav><div>${[['hoje','Hoje'],['visitas','Visitas'],['novo','Lançar'],['perfil','Perfil']].map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
+app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header><main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml,materiais:matTab,mform:mformHtml}[ST.tab]()}</main><nav><div>${[['hoje','Hoje'],['visitas','Visitas'],['novo','Lançar'],['materiais','Materiais'],['perfil','Perfil']].map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')||(ST.tab==='mform'&&a[0]==='materiais')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
 
 const hojeIso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const LK=v=>ST.D.L.find(y=>y.k===(v.escola_id?'e:':'s:')+(v.escola_id||v.secretaria_id));
@@ -198,6 +198,31 @@ function retorno(a){const v=ST.V1;if(a==='d')upd({retorno_feito:!v.retorno_feito
 async function delVis(){const v=ST.V1,x=LK(v),r=await sb.from('visitas').delete().eq('id',v.id);if(r.error){toast('Não foi possível excluir.');return}ST.V1=null;await carregar();toast('Visita excluída.');if(x)abre(x.k);else go('hoje')}
 function retornosHtml(){const hj=hojeIso(),VI=ST.D.VI||[],R=VI.filter(v=>v.data_retorno&&!v.retorno_feito).sort((a,b)=>a.data_retorno.localeCompare(b.data_retorno)),np=VI.filter(v=>!v.lancada_crm).length;
 return `<h2>Retornos combinados</h2>${R.slice(0,8).map(v=>{const x=LK(v);return `<button class="item" onclick="abreVis('${v.id}')"><b>${esc(x?x.n:'')}</b><div class="mut">Voltar em ${fd(v.data_retorno)}${v.data_retorno<hj?' · atrasado':''} · ${esc(v.proximo_passo||'sem anotação')}</div></button>`}).join('')||'<p class="mut">Nenhum retorno combinado. Preencha “Voltar em” ao lançar uma visita.</p>'}${np?`<div class="note">${np} visita${np>1?'s':''} ainda não marcada${np>1?'s':''} como lançada${np>1?'s':''} no CRM da Moderna.</div>`:''}`}
+const GEST=['coordenador','supervisor','gerente','admin'],CATS=['Livros','Revistas','Conteúdo online','Apresentações','Outros'],okUrl=u=>/^https?:\/\/\S+$/i.test(u||'');
+const dl=u=>{const m=(u||'').match(/\/d\/([\w-]+)/)||(u||'').match(/[?&]id=([\w-]+)/);return m&&/drive\.google\.com/.test(u)?'https://drive.google.com/uc?export=download&id='+m[1]:u};
+const msgM=m=>'Olá! Segue o material da Editora Moderna: '+m.titulo+'\n'+m.url+(m.tipo==='pdf'?'\nPara baixar o PDF: '+dl(m.url):'');
+function copiaM(id){const t=ST.D.mats.find(x=>x.id===id).url;let ok=false;try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.focus();a.select();ok=document.execCommand('copy');a.remove()}catch(e){}
+if(ok)toast('Link copiado.');else if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('Link copiado.'),()=>toast('Não foi possível copiar. Use Abrir e copie o endereço.'));else toast('Não foi possível copiar. Use Abrir e copie o endereço.')}
+function matCard(m){const g=GEST.includes(ST.perfil.papel),u=okUrl(m.url);
+return `<div class="card"><b>${esc(m.titulo)}</b><div style="margin:4px 0 10px">${m.fixado?'<span class="tag">Fixado</span>':''}${m.categoria?`<span class="tag">${esc(m.categoria)}</span>`:''}<span class="tag">${m.tipo==='pdf'?'PDF':'Link'}</span></div>
+${u?`<div class="pills"><a class="pill on" href="https://wa.me/?text=${encodeURIComponent(msgM(m))}" target="_blank" rel="noopener">WhatsApp</a><a class="pill" href="mailto:?subject=${encodeURIComponent(m.titulo)}&amp;body=${encodeURIComponent(msgM(m))}">E-mail</a><button class="pill" onclick="copiaM('${m.id}')">Copiar link</button><a class="pill" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir</a>${m.tipo==='pdf'?`<a class="pill" href="${esc(dl(m.url))}" target="_blank" rel="noopener">Baixar PDF</a>`:''}</div>`:'<div class="err">Link inválido. Corrija o cadastro do material.</div>'}
+${g?`<div class="row" style="margin-top:8px"><button class="btn sec" style="margin:0" onclick="mform('${m.id}')">Editar</button>${ST.delM===m.id?`<button class="btn" style="margin:0;background:var(--bad);color:#fff" onclick="retiraM('${m.id}')">Confirmar retirada</button><button class="btn sec" style="margin:0" onclick="ST.delM=null;render()">Cancelar</button>`:`<button class="btn sec" style="margin:0" onclick="ST.delM='${m.id}';render()">Retirar</button>`}</div>`:''}</div>`}
+function mListHtml(){const f=ST.MQ,q=f.q.toLowerCase(),l=ST.D.mats.filter(m=>m.titulo.toLowerCase().includes(q)&&(!f.c||m.categoria===f.c)).sort((a,b)=>(b.fixado?1:0)-(a.fixado?1:0)||a.titulo.localeCompare(b.titulo));
+return `<p class="mut">${l.length} ${l.length===1?'material':'materiais'}</p>${l.map(matCard).join('')||'<p class="mut">Nenhum material encontrado.</p>'}`}
+function matTab(){const f=ST.MQ=ST.MQ||{q:'',c:''},cats=[...new Set(ST.D.mats.map(m=>m.categoria).filter(Boolean))];
+return `${GEST.includes(ST.perfil.papel)?'<button class="btn" style="margin-top:0" onclick="mform(null)">Cadastrar material</button>':''}<input style="margin-top:10px" placeholder="Buscar material" value="${esc(f.q)}" oninput="ST.MQ.q=this.value;$('#mlist').innerHTML=mListHtml()"><div class="pills">${[['','Todos'],...cats.map(c=>[c,c])].map(a=>`<button class="pill ${f.c===a[0]?'on':''}" data-c="${esc(a[0])}" onclick="ST.MQ.c=this.dataset.c;render()">${esc(a[1])}</button>`).join('')}</div><div id="mlist">${mListHtml()}</div>`}
+function mform(id){const m=id?ST.D.mats.find(x=>x.id===id):null;ST.MF=m?{...m}:{id:null,titulo:'',tipo:'link',url:'',categoria:'Livros',fixado:false};ST.tab='mform';render();scrollTo(0,0)}
+function mformHtml(){const m=ST.MF;return `<button class="back" onclick="go('materiais')">‹ Materiais</button>
+<label for="mt">Título *</label><input id="mt" value="${esc(m.titulo)}"><label for="mtp">Tipo</label><select id="mtp"><option value="link" ${m.tipo==='link'?'selected':''}>Link</option><option value="pdf" ${m.tipo==='pdf'?'selected':''}>PDF (link do Google Drive ou outro)</option></select>
+<label for="mu">Link *</label><input id="mu" type="url" inputmode="url" placeholder="https://drive.google.com/file/d/..." value="${esc(m.url)}"><div class="mut">No Drive: Compartilhar, "Qualquer pessoa com o link". O botão Baixar PDF é criado sozinho.</div>
+<label for="mc">Categoria</label><select id="mc">${CATS.map(c=>`<option ${m.categoria===c?'selected':''}>${c}</option>`).join('')}</select>
+<label style="display:flex;gap:10px;align-items:center;margin-top:16px"><input id="mf" type="checkbox" style="width:auto" ${m.fixado?'checked':''}> Fixar no topo</label>
+<button class="btn" onclick="salvaM()">${m.id?'Salvar alterações':'Cadastrar material'}</button>`}
+async function salvaM(){const t=$('#mt').value.trim(),u=$('#mu').value.trim();if(!t){toast('Digite o título.');return}if(!okUrl(u)){toast('Cole um link válido, começando com https://');return}
+const row={titulo:t,tipo:$('#mtp').value,url:u,categoria:$('#mc').value,fixado:$('#mf').checked},r=ST.MF.id?await sb.from('materiais').update(row).eq('id',ST.MF.id):await sb.from('materiais').insert(row);
+if(r.error){toast('Não foi possível salvar o material.');return}await recMats();toast('Material salvo.');go('materiais')}
+async function retiraM(id){const r=await sb.from('materiais').update({ativo:false}).eq('id',id);ST.delM=null;if(r.error){toast('Não foi possível retirar.');return}await recMats();toast('Material retirado.');render()}
+async function recMats(){const r=await sb.from('materiais').select('id,titulo,tipo,url,categoria,fixado').eq('ativo',true).order('titulo');ST.D.mats=r.data||[]}
 async function trocaCamp(id){ST.camp=id;try{localStorage.setItem('camp',id)}catch(e){}ST.f={q:'',m:'',t:'',s:''};await iniciar2()}
 async function iniciar2(){app.innerHTML='<p class="mut">Carregando carteira...</p>';try{await carregar();render()}catch(e){app.innerHTML=`<h1>Algo deu errado</h1><p class="err">${esc(e.message||e)}</p><button class="btn sec" onclick="sb.auth.signOut()">Sair</button>`}}
 async function home(user){app.innerHTML='<p class="mut">Carregando...</p>';
