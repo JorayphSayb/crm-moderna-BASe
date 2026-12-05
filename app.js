@@ -17,21 +17,36 @@ $('#f').onsubmit=async e=>{e.preventDefault();const bt=$('#bt');bt.disabled=true
 const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
 if(error){$('#er').textContent=erroLogin(error.message);bt.disabled=false;bt.textContent='Entrar'}}}
 async function all(fn){let out=[],i=0;for(;;){const r=await fn().order('id').range(i,i+999);if(r.error)throw r.error;out=out.concat(r.data);if(r.data.length<1000)break;i+=1000}return out}
-async function carregar(){const c=ST.camp;
-const [mu,es,se,vi,op,ma,me,pe,eq]=await Promise.all([
+const netErr=e=>!navigator.onLine||/failed to fetch|networkerror|network request|load failed|fetch/i.test(String((e&&(e.message||e))||''));
+const off=()=>{if(ST.off||!navigator.onLine){toast('Sem internet. Lançar e editar sem sinal chega na próxima etapa.');return true}return false};
+const lerLast=()=>{try{return JSON.parse(localStorage.getItem('crm:last'))}catch(e){return null}},lerCache=(u,c)=>{try{return JSON.parse(localStorage.getItem('crm:data:'+u+':'+c))}catch(e){return null}};
+function salvaCache(R){if(ST.perfil.papel!=='consultor')return;try{localStorage.setItem('crm:last',JSON.stringify({uid:ST.perfil.id,perfil:ST.perfil,camps:ST.camps,camp:ST.camp}));localStorage.setItem('crm:data:'+ST.perfil.id+':'+ST.camp,JSON.stringify({t:Date.now(),R}))}catch(e){}}
+async function carregar(){const c=ST.camp,cons=ST.perfil.papel==='consultor',vb='id,escola_id,secretaria_id,data_visita,hora_inicio,tipo_atividade,tipo_visita,observacoes,proximo_passo,data_retorno,retorno_feito,lancada_crm,consultor_id';
+const [mu,es,se,vi,op,ma,me,pe,eq,ct]=await Promise.all([
 all(()=>sb.from('municipios').select('id,nome,classificacao,modelo_ef1').eq('campanha_id',c)),
 all(()=>sb.from('escolas').select('id,codigo,nome,municipio_id,localizacao,classificacao,alunos_ef1,cluster,alvo,escolheu_anterior,consultor_id').eq('campanha_id',c)),
 all(()=>sb.from('secretarias').select('id,municipio_id,classificacao,consultor_id,municipios!inner(campanha_id)').eq('municipios.campanha_id',c)),
-all(()=>sb.from('visitas').select('id,escola_id,secretaria_id,data_visita,hora_inicio,tipo_atividade,tipo_visita,observacoes,proximo_passo,data_retorno,retorno_feito,lancada_crm,consultor_id').eq('campanha_id',c)),
+all(()=>sb.from('visitas').select(cons?vb+',visita_contatos(contatos(nome)),visita_materiais(materiais(titulo))':vb).eq('campanha_id',c)),
 sb.from('opcoes').select('lista,valor,ordem').eq('ativo',true).order('ordem'),
 sb.from('materiais').select('id,titulo,tipo,url,categoria,fixado,mensagem,usar_texto_padrao').eq('ativo',true).order('titulo'),
 all(()=>sb.from('metas').select('id,alvo,classes,quantidade,inicio,fim,consultor_id').eq('campanha_id',c)),
-sb.from('perfis').select('id,nome,equipe_id,codigo').eq('papel','consultor').order('nome'),sb.from('equipes').select('id,nome').order('nome')]);
-const MU={};mu.forEach(m=>MU[m.id]=m);const V={};vi.forEach(x=>{const k=(x.escola_id?'e:':'s:')+(x.escola_id||x.secretaria_id);(V[k]=V[k]||[]).push(x)});
+sb.from('perfis').select('id,nome,equipe_id,codigo').eq('papel','consultor').order('nome'),sb.from('equipes').select('id,nome').order('nome'),
+cons?all(()=>sb.from('contatos').select('id,escola_id,secretaria_id,nome,cargo,email,telefone')):Promise.resolve([])]);
+const R={mu,es,se,vi,op:op.data||[],ma:ma.data||[],me,pe:pe.data||[],eq:eq.data||[],ct};montar(R);ST.cacheT=Date.now();salvaCache(R)}
+function montar(R){const {mu,es,se,vi,me}=R,MU={};mu.forEach(m=>MU[m.id]=m);const V={};vi.forEach(x=>{const k=(x.escola_id?'e:':'s:')+(x.escola_id||x.secretaria_id);(V[k]=V[k]||[]).push(x)});
 Object.values(V).forEach(l=>l.sort((a,b)=>b.data_visita.localeCompare(a.data_visita)));
 const L=[...es.map(e=>({k:'e:'+e.id,t:'e',n:e.nome,m:e.municipio_id,c:e.classificacao,cons:e.consultor_id,e})),...se.map(s=>({k:'s:'+s.id,t:'s',n:'Secretaria de Educação de '+(MU[s.municipio_id]?.nome||''),m:s.municipio_id,c:s.classificacao||MU[s.municipio_id]?.classificacao,cons:s.consultor_id,s}))];
-const O={atividade:[],visita:[],cargo:[]};(op.data||[]).forEach(o=>O[o.lista]&&O[o.lista].push(o.valor));
-ST.D={MU,V,L,O,VI:vi,mats:ma.data||[],metas:me,pe:pe.data||[],eq:eq.data||[],mu:mu.sort((a,b)=>a.nome.localeCompare(b.nome))}}
+const O={atividade:[],visita:[],cargo:[]};R.op.forEach(o=>O[o.lista]&&O[o.lista].push(o.valor));const keys=new Set(L.map(x=>x.k)),CT={};(R.ct||[]).forEach(c=>{const k=(c.escola_id?'e:':'s:')+(c.escola_id||c.secretaria_id);if(keys.has(k))(CT[k]=CT[k]||[]).push(c)});
+ST.D={MU,V,L,O,CT,VI:vi,mats:R.ma,metas:me,pe:R.pe,eq:R.eq,mu:mu.sort((a,b)=>a.nome.localeCompare(b.nome))}}
+async function usaCache(){const c=lerCache(ST.perfil.id,ST.camp);if(!c){app.innerHTML='<h1>Sem conexão</h1><p>Não há dados salvos neste aparelho. Entre uma vez com internet para baixar a sua carteira.</p><button class="btn sec" onclick="location.reload()">Tentar de novo</button>';return false}ST.off=true;ST.cacheT=c.t;montar(c.R);render();return true}
+const banner=()=>ST.off?`<div class="note" style="margin-top:0"><b>Sem conexão.</b> Mostrando os dados salvos em ${new Date(ST.cacheT).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Para lançar visitas é preciso internet (o lançamento sem sinal chega na próxima etapa).<button class="btn sec" style="margin-top:8px" onclick="reconecta()">Tentar conectar</button></div>`:'';
+async function reconecta(){if(!navigator.onLine){toast('Ainda sem internet.');return}ST.off=false;await iniciar2()}
+async function entraOff(l){ST.uid=l.uid;ST.perfil=l.perfil;ST.camps=l.camps;ST.camp=l.camp;ST.tab='hoje';ST.off=true;return usaCache()}
+async function iniciar2(){app.innerHTML='<p class="mut">Carregando carteira...</p>';if(!navigator.onLine&&ST.perfil){return usaCache()}
+try{await carregar();ST.off=false;render()}catch(e){if(netErr(e)&&ST.perfil&&await usaCache())return;app.innerHTML=`<h1>Algo deu errado</h1><p class="err">${esc(e.message||e)}</p><button class="btn sec" onclick="sair()">Sair</button>`}}
+async function sair(){try{await sb.auth.signOut()}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('crm:')).forEach(k=>localStorage.removeItem(k))}catch(e){}ST.uid=null;ST.D=null;ST.perfil=null;ST.off=false;login()}
+window.addEventListener('online',()=>{if(ST.off&&ST.perfil)reconecta()});window.addEventListener('offline',()=>{if(ST.perfil&&ST.perfil.papel==='consultor'&&ST.D){ST.off=true;toast('Sem conexão. Você continua vendo os dados salvos.')}});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function dias(k){const v=ST.D.V[k];if(!v)return null;return Math.max(0,Math.floor((Date.now()-new Date(v[0].data_visita+'T00:00:00'))/864e5))}
 const sem=k=>{const d=dias(k);return d===null?'Nunca visitado':d===0?'Visitado hoje':'Há '+d+' dias sem visita'};
 const ord=(a,b)=>(dias(b.k)??9999)-(dias(a.k)??9999);
@@ -70,11 +85,12 @@ ${c.telefone?`<div style="margin-top:6px">${esc(fmtTel(c.telefone))}</div>`:''}$
 ${conf?`<div class="note">Apagar o contato ${esc(c.nome)}? Ele sai de todas as visitas em que aparece.<div class="row" style="margin-top:8px"><button class="btn" style="margin:0;background:var(--bad);color:#fff" onclick="delCt('${c.id}')">Apagar</button><button class="btn sec" style="margin:0" onclick="ST.delC=null;repCt()">Cancelar</button></div></div>`:''}</div>`}
 const repCt=()=>ST.tab==='novo'?paintCt():paintContatos();
 function askDelCt(id){ST.delC=id;repCt()}
-async function delCt(id){const r=await sb.from('contatos').delete().eq('id',id);ST.delC=null;if(r.error){toast('Não foi possível apagar o contato.');repCt();return}toast('Contato apagado.');
-if(ST.tab==='novo'){ST.N.cts=ST.N.cts.filter(c=>c.id!==id);ST.N.ct=ST.N.ct.filter(c=>c!==id)}else ST.CTD=(ST.CTD||[]).filter(c=>c.id!==id);repCt()}
+async function delCt(id){if(off()){ST.delC=null;repCt();return}const r=await sb.from('contatos').delete().eq('id',id);ST.delC=null;if(r.error){toast('Não foi possível apagar o contato.');repCt();return}toast('Contato apagado.');
+Object.keys(ST.D.CT||{}).forEach(k=>ST.D.CT[k]=ST.D.CT[k].filter(c=>c.id!==id));if(ST.tab==='novo'){ST.N.cts=ST.N.cts.filter(c=>c.id!==id);ST.N.ct=ST.N.ct.filter(c=>c!==id)}else ST.CTD=(ST.CTD||[]).filter(c=>c.id!==id);repCt()}
 function paintContatos(){const el=$('#ct');if(el)el.innerHTML=(ST.CTD||[]).map(c=>ctRow(c,false)).join('')||'<span class="mut">Nenhum contato cadastrado. Cadastre ao lançar uma visita.</span>'}
-async function contatos(x){const r=await sb.from('contatos').select('id,nome,cargo,email,telefone').eq(x.t==='e'?'escola_id':'secretaria_id',x.k.slice(2));if(!$('#ct'))return;if(r.error){$('#ct').innerHTML='<span class="err">Não foi possível carregar os contatos.</span>';return}ST.CTD=r.data||[];paintContatos()}
-async function mudaModelo(m,v){const r=await sb.rpc('atualizar_modelo_municipio',{p_municipio:m,p_modelo:v});if(r.error){toast('Não foi possível alterar o modelo.');render();return}
+async function contatos(x){if(ST.perfil.papel==='consultor'){ST.CTD=[...(ST.D.CT[x.k]||[])];paintContatos();return}
+const r=await sb.from('contatos').select('id,nome,cargo,email,telefone').eq(x.t==='e'?'escola_id':'secretaria_id',x.k.slice(2));if(!$('#ct'))return;if(r.error){$('#ct').innerHTML='<span class="err">Não foi possível carregar os contatos.</span>';return}ST.CTD=r.data||[];paintContatos()}
+async function mudaModelo(m,v){if(off()){render();return}const r=await sb.rpc('atualizar_modelo_municipio',{p_municipio:m,p_modelo:v});if(r.error){toast('Não foi possível alterar o modelo.');render();return}
 ST.D.MU[m].modelo_ef1=v;toast('Modelo de '+ST.D.MU[m].nome+' atualizado para '+v+'.');render()}
 function perfil(){const p=ST.perfil,L=ST.D.L,es=L.filter(x=>x.t==='e'),mu=ST.D.mu.map(m=>({m,n:es.filter(x=>x.m===m.id).length})).filter(a=>a.n||L.some(x=>x.m===a.m.id)),cl=c=>es.filter(x=>x.c===c).length,vis=es.filter(x=>dias(x.k)!==null).length;
 const kv=(a,b)=>`<div class="kv"><span class="mut">${a}</span><b>${esc(b||'não cadastrado')}</b></div>`;
@@ -82,33 +98,33 @@ return `<div class="card">${kv('Nome',p.nome)}${kv('Perfil',PAPEL[p.papel]||p.pa
 <h2>Minha carteira</h2><div class="card">${kv('Escolas',es.length)}${kv('Secretarias',L.length-es.length)}${kv('Municípios',mu.length)}${kv('Escolas já visitadas',vis+' de '+es.length)}
 <div style="margin-top:8px">${['A','B','C','D'].map(c=>`<span class="tag"><span class="chip ${c}" style="margin-right:4px">${c}</span>${cl(c)}</span>`).join('')}</div></div>
 <h2>Cidades</h2>${mu.map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.n} escolas · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}
-<button class="btn sec" onclick="sb.auth.signOut()">Sair</button>`}
+<button class="btn sec" onclick="sair()">Sair</button>`}
 function render(){const T={hoje:'Hoje',visitas:'Visitas',det:'Detalhe',perfil:'Perfil',novo:'Lançar visita',vis:'Visita',materiais:'Materiais',mform:'Material',meta:'Meta',painel:'Painel',cons:'Consultor',metas:'Metas',gmeta:ST.MM&&ST.MM.key?'Editar meta':'Nova meta'};
 const cs=ST.camps.length>1?`<select aria-label="Campanha" style="width:auto;padding:8px" onchange="trocaCamp(this.value)">${ST.camps.map(c=>`<option value="${c.id}" ${c.id===ST.camp?'selected':''}>${esc(c.nome)}</option>`).join('')}</select>`:'';
-app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header><main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml,materiais:matTab,mform:mformHtml,meta:metaHtml,painel:painelHtml,cons:consHtml,metas:metasTab,gmeta:gmetaHtml}[ST.tab]()}</main><nav><div style="--n:${navs().length}">${navs().map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')||(ST.tab==='mform'&&a[0]==='materiais')||(ST.tab==='cons'&&a[0]==='painel')||(ST.tab==='gmeta'&&a[0]==='metas')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
+app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header>${banner()}<main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml,materiais:matTab,mform:mformHtml,meta:metaHtml,painel:painelHtml,cons:consHtml,metas:metasTab,gmeta:gmetaHtml}[ST.tab]()}</main><nav><div style="--n:${navs().length}">${navs().map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')||(ST.tab==='mform'&&a[0]==='materiais')||(ST.tab==='cons'&&a[0]==='painel')||(ST.tab==='gmeta'&&a[0]==='metas')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
 
 const hojeIso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const LK=v=>ST.D.L.find(y=>y.k===(v.escola_id?'e:':'s:')+(v.escola_id||v.secretaria_id));
 const CARGOS=['Professor(a)','Diretor(a)','Coordenador(a) pedagógico(a)','Secretário(a) escolar','Secretário(a) de educação','Outro'],TVIS=['Presencial','Telefone','WhatsApp','E-mail','Videochamada'],TATV=['Apresentação das novidades','Agendamento','Entrega de material','Acompanhamento da escolha','Reunião com a secretaria','Outra'];
-function novo(k){const x=k?ST.D.L.find(y=>y.k===k):null;ST.N={k:k||'',m:x?x.m:'',q:'',vt:'Presencial',ct:[],cts:[],nc:[],mat:[],mq:'',novoC:false,busy:false};ST.tab='novo';render();scrollTo(0,0);carregaCt()}
+function novo(k){if(off())return;const x=k?ST.D.L.find(y=>y.k===k):null;ST.N={k:k||'',m:x?x.m:'',q:'',vt:'Presencial',ct:[],cts:[],nc:[],mat:[],mq:'',novoC:false,busy:false};ST.tab='novo';render();scrollTo(0,0);carregaCt()}
 function locOpts(){const N=ST.N,q=N.q.toLowerCase(),l=ST.D.L.filter(x=>(!N.m||x.m===N.m)&&x.n.toLowerCase().includes(q)).sort((a,b)=>a.n.localeCompare(b.n));if(!l.find(x=>x.k===N.k))N.k='';
 return '<option value="">Escolha o local</option>'+l.map(x=>`<option value="${x.k}" ${x.k===N.k?'selected':''}>${esc(x.n)}</option>`).join('')}
 function nMun(v){ST.N.m=v;$('#nl').innerHTML=locOpts();ST.N.ct=[];ST.N.nc=[];carregaCt()}
 function nBusca(v){ST.N.q=v;$('#nl').innerHTML=locOpts();ST.N.ct=[];ST.N.nc=[];carregaCt()}
 function nLocal(v){ST.N.k=v;ST.N.ct=[];ST.N.nc=[];carregaCt()}
 function vtHtml(){const O=ST.D.O.visita.length?ST.D.O.visita:TVIS;return `<div class="pills">${O.map(a=>`<button type="button" class="pill ${ST.N.vt===a?'on':''}" onclick="ST.N.vt='${esc(a)}';$('#vtp').innerHTML=vtHtml()">${esc(a)}</button>`).join('')}</div>`}
-async function carregaCt(){const N=ST.N,x=ST.D.L.find(y=>y.k===N.k);N.cts=[];paintCt();if(!x)return;const r=await sb.from('contatos').select('id,nome,cargo,email,telefone').eq(x.t==='e'?'escola_id':'secretaria_id',x.k.slice(2));if(ST.N!==N||N.k!==x.k)return;N.cts=r.data||[];paintCt()}
+async function carregaCt(){const N=ST.N,x=ST.D.L.find(y=>y.k===N.k);N.cts=[];paintCt();if(!x)return;if(ST.perfil.papel==='consultor'){N.cts=[...(ST.D.CT[x.k]||[])];paintCt();return}const r=await sb.from('contatos').select('id,nome,cargo,email,telefone').eq(x.t==='e'?'escola_id':'secretaria_id',x.k.slice(2));if(ST.N!==N||N.k!==x.k)return;N.cts=r.data||[];paintCt()}
 function ctForm(c){const cg=ST.D.O.cargo.length?ST.D.O.cargo:CARGOS,id=c?c.id:'';
 return `<div class="card"><label for="cn">Nome *</label><input id="cn" value="${esc(c?c.nome:'')}"><label for="cc">Cargo *</label><select id="cc"><option value="">Escolha o cargo</option>${cg.map(x=>`<option ${c&&c.cargo===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
 <div class="mut" style="margin-top:12px">Informe pelo menos um: telefone ou e-mail.</div><label for="ctel">Telefone com DDD</label><input id="ctel" type="tel" inputmode="numeric" placeholder="(71) 99999-9999" value="${esc(c&&c.telefone?fmtTel(c.telefone):'')}" oninput="onTel(this)"><div class="mut" id="cnt" aria-live="polite">${c&&c.telefone?norm(c.telefone).length:0} de 11 dígitos</div>
 <label for="ce">E-mail</label><input id="ce" type="email" value="${esc(c?c.email||'':'')}"><button type="button" class="btn" onclick="salvaCt('${id}')">${c?'Salvar alterações':'Adicionar contato'}</button><button type="button" class="btn sec" onclick="fechaCt()">Cancelar</button></div>`}
 function fechaCt(){ST.editC=null;if(ST.N)ST.N.novoC=false;repCt()}
-async function salvaCt(id){const n=$('#cn').value.trim(),cg=$('#cc').value,d=norm($('#ctel').value),e=$('#ce').value.trim();
+async function salvaCt(id){if(id&&off())return;const n=$('#cn').value.trim(),cg=$('#cc').value,d=norm($('#ctel').value),e=$('#ce').value.trim();
 if(!n){toast('Digite o nome do contato.');return}if(!cg){toast('Escolha o cargo.');return}if(!d&&!e){toast('Informe o telefone ou o e-mail.');return}
 if(d&&telMsg(d)){toast(telMsg(d));return}if(e&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)){toast('E-mail inválido.');return}
 if(!id){ST.N.nc.push({nome:n,cargo:cg,email:e,telefone:d});ST.N.novoC=false;repCt();return}
 const r=await sb.from('contatos').update({nome:n,cargo:cg,email:e||null,telefone:d||null}).eq('id',id);if(r.error){toast('Não foi possível salvar o contato.');return}
-const up=c=>c.id===id?{...c,nome:n,cargo:cg,email:e||null,telefone:d||null}:c;if(ST.tab==='novo')ST.N.cts=ST.N.cts.map(up);else ST.CTD=(ST.CTD||[]).map(up);ST.editC=null;toast('Contato atualizado.');repCt()}
+const up=c=>c.id===id?{...c,nome:n,cargo:cg,email:e||null,telefone:d||null}:c;Object.keys(ST.D.CT||{}).forEach(k=>ST.D.CT[k]=ST.D.CT[k].map(up));if(ST.tab==='novo')ST.N.cts=ST.N.cts.map(up);else ST.CTD=(ST.CTD||[]).map(up);ST.editC=null;toast('Contato atualizado.');repCt()}
 function paintCt(){const N=ST.N,el=$('#ctn');if(!el)return;
 el.innerHTML=(N.k?'':'<div class="mut">Escolha o local para ver os contatos.</div>')+N.cts.map(c=>ctRow(c,true)).join('')+N.nc.map((c,i)=>`<div class="card" style="padding:10px 12px"><div class="row sp"><div>☑ <b>${esc(c.nome)}</b> <span class="mut">${esc(c.cargo||'')} · novo</span></div><button class="pill" aria-label="Remover contato novo" onclick="ST.N.nc.splice(${i},1);paintCt()">✕</button></div></div>`).join('')+
 (N.k?(N.novoC?ctForm(null):`<button type="button" class="btn sec" onclick="ST.editC=null;ST.N.novoC=true;paintCt()">+ Novo contato</button>`):'')}
@@ -131,7 +147,7 @@ return `<p class="mut" style="margin-top:0">Pode lançar visitas de datas passad
 <label for="npp">Próximo passo</label><input id="npp" placeholder="Ex.: voltar com o guia">
 <label for="nrt">Voltar em (opcional)</label><input id="nrt" type="date">
 <button class="btn" id="sv" onclick="salvar()">Salvar visita</button>`}
-async function salvar(){const N=ST.N;if(N.busy)return;const x=ST.D.L.find(y=>y.k===N.k),d=$('#nd').value;if(!x){toast('Escolha onde foi a visita.');return}if(!d){toast('Informe a data da visita.');return}
+async function salvar(){if(off())return;const N=ST.N;if(N.busy)return;const x=ST.D.L.find(y=>y.k===N.k),d=$('#nd').value;if(!x){toast('Escolha onde foi a visita.');return}if(!d){toast('Informe a data da visita.');return}
 N.busy=true;const b=$('#sv');b.disabled=true;b.textContent='Salvando...';
 try{const col=x.t==='e'?'escola_id':'secretaria_id',id=x.k.slice(2);
 while(N.nc.length){const c=N.nc[0],r=await sb.from('contatos').insert({[col]:id,nome:c.nome,cargo:c.cargo||null,email:c.email||null,telefone:c.telefone||null}).select('id').single();if(r.error)throw r.error;N.ct.push(r.data.id);N.nc.shift()}
@@ -143,7 +159,8 @@ catch(e){N.busy=false;const b2=$('#sv');if(b2){b2.disabled=false;b2.textContent=
 function abreVis(id){ST.tab='vis';ST.vid=id;ST.confDel=false;render();scrollTo(0,0)}
 function visHtml(){setTimeout(loadVis,0);return `<button class="back" onclick="backVis()">‹ Voltar</button><div id="vx" class="mut">Carregando...</div>`}
 function backVis(){const v=ST.V1||ST.D.VI.find(y=>y.id===ST.vid),x=v&&LK(v);if(x)abre(x.k);else go('hoje')}
-async function loadVis(){const r=await sb.from('visitas').select('*,visita_contatos(contatos(nome)),visita_materiais(materiais(titulo))').eq('id',ST.vid).maybeSingle(),el=$('#vx');if(!el)return;if(r.error||!r.data){el.innerHTML='<span class="err">Não foi possível carregar a visita.</span>';return}ST.V1=r.data;paintVis()}
+async function loadVis(){const lv=(ST.D.VI||[]).find(y=>y.id===ST.vid);if(lv&&lv.visita_contatos){ST.V1=lv;paintVis();return}
+const r=await sb.from('visitas').select('*,visita_contatos(contatos(nome)),visita_materiais(materiais(titulo))').eq('id',ST.vid).maybeSingle(),el=$('#vx');if(!el)return;if(r.error||!r.data){el.innerHTML='<span class="err">Não foi possível carregar a visita.</span>';return}ST.V1=r.data;paintVis()}
 function paintVis(){const v=ST.V1,el=$('#vx');if(!el)return;const x=LK(v),row=(a,b)=>`<div style="margin-bottom:10px"><div class="mut">${a}</div><div>${b?esc(b):'<span class="mut">Não informado</span>'}</div></div>`,
 ct=(v.visita_contatos||[]).map(c=>c.contatos?.nome).filter(Boolean).join(', '),mt=(v.visita_materiais||[]).map(m=>m.materiais?.titulo).filter(Boolean).join(', ');
 const rb=v.data_retorno?`<div class="card"><b>Retorno combinado: ${fd(v.data_retorno)}</b> ${v.retorno_feito?'<span class="tag">Realizado</span>':v.data_retorno<hojeIso()?'<span class="tag">Atrasado</span>':''}<div class="mut">${esc(v.proximo_passo||'sem anotação')}</div>
@@ -152,9 +169,9 @@ const rb=v.data_retorno?`<div class="card"><b>Retorno combinado: ${fd(v.data_ret
 el.innerHTML=`<div class="card"><b style="font-size:18px">${esc(x?x.n:'')}</b><div class="mut" style="margin-bottom:12px">${fd(v.data_visita)}${v.hora_inicio?' às '+esc(v.hora_inicio.slice(0,5)):''}</div>${row('Atividade',v.tipo_atividade)}${row('Tipo de visita',v.tipo_visita)}${row('Contatos presentes',ct)}${row('Materiais entregues',mt)}${row('Observações',v.observacoes)}${row('Próximo passo',v.proximo_passo)}</div>${rb}
 <div class="pills"><button class="pill ${v.lancada_crm?'on':''}" onclick="upd({lancada_crm:${!v.lancada_crm}})">${v.lancada_crm?'Lançada':'Marcar como lançada'} no CRM da Moderna</button></div>
 ${ST.confDel?`<button class="btn" style="background:var(--bad);color:#fff" onclick="delVis()">Confirmar exclusão da visita</button><button class="btn sec" onclick="ST.confDel=false;paintVis()">Cancelar</button>`:`<button class="btn sec" onclick="ST.confDel=true;paintVis()">Excluir visita</button>`}`}
-async function upd(p){const v=ST.V1,r=await sb.from('visitas').update(p).eq('id',v.id);if(r.error){toast('Não foi possível salvar.');return}Object.assign(v,p);const o=ST.D.VI.find(y=>y.id===v.id);if(o)Object.assign(o,p);paintVis();toast('Atualizado.')}
+async function upd(p){if(off())return;const v=ST.V1,r=await sb.from('visitas').update(p).eq('id',v.id);if(r.error){toast('Não foi possível salvar.');return}Object.assign(v,p);const o=ST.D.VI.find(y=>y.id===v.id);if(o)Object.assign(o,p);paintVis();toast('Atualizado.')}
 function retorno(a){const v=ST.V1;if(a==='d')upd({retorno_feito:!v.retorno_feito});else if(a==='x')upd({data_retorno:null,retorno_feito:false});else{const n=$('#nr').value;if(!n){toast('Escolha uma data.');return}upd({data_retorno:n,retorno_feito:false})}}
-async function delVis(){const v=ST.V1,x=LK(v),r=await sb.from('visitas').delete().eq('id',v.id);if(r.error){toast('Não foi possível excluir.');return}ST.V1=null;await carregar();toast('Visita excluída.');if(x)abre(x.k);else go('hoje')}
+async function delVis(){if(off())return;const v=ST.V1,x=LK(v),r=await sb.from('visitas').delete().eq('id',v.id);if(r.error){toast('Não foi possível excluir.');return}ST.V1=null;await carregar();toast('Visita excluída.');if(x)abre(x.k);else go('hoje')}
 function retornosHtml(){const hj=hojeIso(),VI=ST.D.VI||[],R=VI.filter(v=>v.data_retorno&&!v.retorno_feito).sort((a,b)=>a.data_retorno.localeCompare(b.data_retorno)),np=VI.filter(v=>!v.lancada_crm).length;
 return `<h2>Retornos combinados</h2>${R.slice(0,8).map(v=>{const x=LK(v);return `<button class="item" onclick="abreVis('${v.id}')"><b>${esc(x?x.n:'')}</b><div class="mut">Voltar em ${fd(v.data_retorno)}${v.data_retorno<hj?' · atrasado':''} · ${esc(v.proximo_passo||'sem anotação')}</div></button>`}).join('')||'<p class="mut">Nenhum retorno combinado. Preencha “Voltar em” ao lançar uma visita.</p>'}${np?`<div class="note">${np} visita${np>1?'s':''} ainda não marcada${np>1?'s':''} como lançada${np>1?'s':''} no CRM da Moderna.</div>`:''}`}
 const GEST=['coordenador','supervisor','gerente','admin'],CATS=['Livros','Revistas','Conteúdo online','Apresentações','Outros'],okUrl=u=>/^https?:\/\/\S+$/i.test(u||'');
@@ -259,13 +276,15 @@ const ov=M.s.filter(cid=>grupos().some(g=>g.cid===cid&&g.k!==M.key&&g.i<=M.f&&g.
 if(old.length){const d=await sb.from('metas').delete().in('id',old);if(d.error)toast('Salvou, mas não removeu a versão antiga. Confira a lista.')}
 await recMetas();toast((M.key?'Meta atualizada.':'Meta salva para '+M.s.length+(M.s.length>1?' consultores.':' consultor.'))+(ov?' Atenção: '+ov+' consultor(es) já tinha(m) meta em datas que se sobrepõem.':''));go('metas')}
 async function trocaCamp(id){ST.camp=id;try{localStorage.setItem('camp',id)}catch(e){}ST.f={q:'',m:'',t:'',s:''};await iniciar2()}
-async function iniciar2(){app.innerHTML='<p class="mut">Carregando carteira...</p>';try{await carregar();render()}catch(e){app.innerHTML=`<h1>Algo deu errado</h1><p class="err">${esc(e.message||e)}</p><button class="btn sec" onclick="sb.auth.signOut()">Sair</button>`}}
 async function home(user){app.innerHTML='<p class="mut">Carregando...</p>';
 const p=await sb.from('perfis').select('nome,papel,ativo,codigo,setor,email,equipes(nome)').eq('id',user.id).maybeSingle();
-if(p.error||!p.data||p.data.ativo===false){app.innerHTML=`<h1>${p.error?'Algo deu errado':'Acesso não liberado'}</h1><p class="${p.error?'err':''}">${p.error?esc(p.error.message):'Seu login existe, mas ainda não tem perfil de acesso. Avise o administrador.'}</p><button class="btn sec" onclick="sb.auth.signOut()">Sair</button>`;return}
-ST.perfil={...p.data,equipe:p.data.equipes?.nome};const c=await sb.from('campanhas').select('id,nome,ativa').order('nome',{ascending:false});
+if(p.error&&netErr(p.error)){const l=lerLast();if(l&&l.uid===user.id){await entraOff(l);return}}
+if(p.error||!p.data||p.data.ativo===false){app.innerHTML=`<h1>${p.error?'Algo deu errado':'Acesso não liberado'}</h1><p class="${p.error?'err':''}">${p.error?esc(p.error.message):'Seu login existe, mas ainda não tem perfil de acesso. Avise o administrador.'}</p><button class="btn sec" onclick="sair()">Sair</button>`;return}
+ST.perfil={...p.data,equipe:p.data.equipes?.nome,id:user.id};const c=await sb.from('campanhas').select('id,nome,ativa').order('nome',{ascending:false});
+if(c.error&&netErr(c.error)){const l=lerLast();if(l&&l.uid===user.id){await entraOff(l);return}}
 if(c.error||!c.data.length){app.innerHTML='<h1>Sem campanha</h1><p>Nenhuma campanha cadastrada.</p>';return}
 ST.camps=c.data;let sv=null;try{sv=localStorage.getItem('camp')}catch(e){}
 ST.camp=(c.data.find(x=>x.id===sv)||c.data.find(x=>x.ativa)||c.data[0]).id;ST.tab=GEST.includes(p.data.papel)?'painel':'hoje';await iniciar2()}
 sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='TOKEN_REFRESHED')return;if(ses&&ses.user){if(ST.uid===ses.user.id&&ST.D)return;ST.uid=ses.user.id;home(ses.user)}else{ST.uid=null;ST.D=null;login()}});
-sb.auth.getSession().then(r=>{if(!r.data.session)login()});
+(async()=>{const l=lerLast();if(!navigator.onLine&&l){await entraOff(l);return}
+try{const r=await sb.auth.getSession();if(!r.data.session)login()}catch(e){if(l)await entraOff(l);else login()}})();
