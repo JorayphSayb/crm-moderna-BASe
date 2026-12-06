@@ -43,7 +43,7 @@ async function reconecta(){if(!navigator.onLine){toast('Ainda sem internet.');re
 async function entraOff(l){ST.uid=l.uid;ST.perfil=l.perfil;ST.camps=l.camps;ST.camp=l.camp;ST.tab='hoje';ST.off=true;return usaCache()}
 async function iniciar2(){app.innerHTML='<p class="mut">Carregando carteira...</p>';if(!navigator.onLine&&ST.perfil){return usaCache()}
 try{await carregar();ST.off=false;render();sync()}catch(e){if(netErr(e)&&ST.perfil&&await usaCache())return;app.innerHTML=`<h1>Algo deu errado</h1><p class="err">${esc(e.message||e)}</p><button class="btn sec" onclick="sair()">Sair</button>`}}
-async function sair(){if(ST.perfil&&lerOut().length){await sync(true);if(lerOut().length){toast('Há pendências não enviadas. Conecte-se para enviar antes de sair.');return}}try{await sb.auth.signOut()}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('crm:')).forEach(k=>localStorage.removeItem(k))}catch(e){}ST.uid=null;ST.D=null;ST.perfil=null;ST.off=false;login()}
+async function sair(){if(ST.perfil&&lerOut().length){await sync(true);if(lerOut().length){toast('Há pendências não enviadas. Conecte-se para enviar antes de sair.');return}}ST.saindo=true;setTimeout(()=>{ST.saindo=false},5000);try{await sb.auth.signOut()}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('crm:')).forEach(k=>localStorage.removeItem(k))}catch(e){}ST.uid=null;ST.D=null;ST.perfil=null;ST.off=false;login()}
 window.addEventListener('online',()=>{if(ST.off&&ST.perfil)reconecta();else sync()});setInterval(()=>{if(navigator.onLine&&ST.perfil&&lerOut().length)sync()},45000);window.addEventListener('offline',()=>{if(ST.perfil&&ST.perfil.papel==='consultor'&&ST.D){ST.off=true;toast('Sem conexão. Você continua vendo os dados salvos.')}});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function dias(k){const v=ST.D.V[k];if(!v)return null;return Math.max(0,Math.floor((Date.now()-new Date(v[0].data_visita+'T00:00:00'))/864e5))}
@@ -317,6 +317,7 @@ if(c.error&&netErr(c.error)){const l=lerLast();if(l&&l.uid===user.id){await entr
 if(c.error||!c.data.length){app.innerHTML='<h1>Sem campanha</h1><p>Nenhuma campanha cadastrada.</p>';return}
 ST.camps=c.data;let sv=null;try{sv=localStorage.getItem('camp')}catch(e){}
 ST.camp=(c.data.find(x=>x.id===sv)||c.data.find(x=>x.ativa)||c.data[0]).id;ST.tab=GEST.includes(p.data.papel)?'painel':'hoje';await iniciar2()}
-sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='TOKEN_REFRESHED')return;if(ses&&ses.user){if(ST.uid===ses.user.id&&ST.D)return;ST.uid=ses.user.id;home(ses.user)}else{ST.uid=null;ST.D=null;login()}});
+sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='TOKEN_REFRESHED')return;if(ses&&ses.user){if(ST.uid===ses.user.id&&ST.D)return;ST.uid=ses.user.id;home(ses.user)}else{if(ST.saindo)return;clearTimeout(ST.tl);ST.tl=setTimeout(async()=>{let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}
+if(s&&s.user){if(!ST.D)home(s.user);return}if(!navigator.onLine&&ST.perfil&&ST.D)return;ST.uid=null;ST.D=null;login()},1500)}});
 (async()=>{const l=lerLast();if(!navigator.onLine&&l){await entraOff(l);return}
 try{const r=await sb.auth.getSession();if(!r.data.session)login()}catch(e){if(l)await entraOff(l);else login()}})();
