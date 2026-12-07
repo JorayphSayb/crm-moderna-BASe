@@ -12,7 +12,8 @@ function erroLogin(m){m=(m||'').toLowerCase();return m.includes('invalid login')
 function login(msg){app.innerHTML=`<h1 style="font-size:30px;margin-top:40px">CRM BASe</h1><p class="mut">Bahia · Alagoas · Sergipe</p>
 <form id="f" class="card" style="margin-top:24px"><label for="em">E-mail</label><input id="em" type="email" autocomplete="username" required>
 <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>
-<div class="err" id="er" role="alert">${esc(msg||'')}</div><button class="btn" id="bt">Entrar</button></form>`;
+<div class="err" id="er" role="alert">${esc(msg||'')}</div><button class="btn" id="bt">Entrar</button></form>${RECUPERA?'<button class="btn sec" id="esq" type="button">Esqueci minha senha</button>':''}`;
+if(RECUPERA)$('#esq').onclick=esqueci;
 $('#f').onsubmit=async e=>{e.preventDefault();const bt=$('#bt');bt.disabled=true;bt.textContent='Entrando...';
 const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
 if(error){$('#er').textContent=erroLogin(error.message);bt.disabled=false;bt.textContent='Entrar'}}}
@@ -97,10 +98,11 @@ return `<div class="card">${kv('Nome',p.nome)}${kv('Perfil',PAPEL[p.papel]||p.pa
 <h2>Minha carteira</h2><div class="card">${kv('Escolas',es.length)}${kv('Secretarias',L.length-es.length)}${kv('Municípios',mu.length)}${kv('Escolas já visitadas',vis+' de '+es.length)}
 <div style="margin-top:8px">${['A','B','C','D'].map(c=>`<span class="tag"><span class="chip ${c}" style="margin-right:4px">${c}</span>${cl(c)}</span>`).join('')}</div></div>
 <h2>Cidades</h2>${mu.map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.n} escolas · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}
+<button class="btn sec" onclick="go('senha')">Alterar minha senha</button>
 <button class="btn sec" onclick="sair()">Sair</button>`}
-function render(){const T={hoje:'Hoje',visitas:'Visitas',det:'Detalhe',perfil:'Perfil',novo:'Lançar visita',vis:'Visita',materiais:'Materiais',mform:'Material',meta:'Meta',pend:'Pendências',painel:'Painel',cons:'Consultor',metas:'Metas',gmeta:ST.MM&&ST.MM.key?'Editar meta':'Nova meta'};
+function render(){const T={hoje:'Hoje',visitas:'Visitas',det:'Detalhe',perfil:'Perfil',novo:'Lançar visita',vis:'Visita',materiais:'Materiais',mform:'Material',meta:'Meta',senha:'Alterar senha',pend:'Pendências',painel:'Painel',cons:'Consultor',metas:'Metas',gmeta:ST.MM&&ST.MM.key?'Editar meta':'Nova meta'};
 const cs=ST.camps.length>1?`<select aria-label="Campanha" style="width:auto;padding:8px" onchange="trocaCamp(this.value)">${ST.camps.map(c=>`<option value="${c.id}" ${c.id===ST.camp?'selected':''}>${esc(c.nome)}</option>`).join('')}</select>`:'';
-app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header>${banner()}<main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml,materiais:matTab,mform:mformHtml,meta:metaHtml,pend:pendHtml,painel:painelHtml,cons:consHtml,metas:metasTab,gmeta:gmetaHtml}[ST.tab]()}</main><nav><div style="--n:${navs().length}">${navs().map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')||(ST.tab==='mform'&&a[0]==='materiais')||(ST.tab==='cons'&&a[0]==='painel')||(ST.tab==='gmeta'&&a[0]==='metas')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
+app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header>${banner()}<main>${{hoje,visitas,det,perfil,novo:novoHtml,vis:visHtml,materiais:matTab,mform:mformHtml,meta:metaHtml,senha:senhaHtml,pend:pendHtml,painel:painelHtml,cons:consHtml,metas:metasTab,gmeta:gmetaHtml}[ST.tab]()}</main><nav><div style="--n:${navs().length}">${navs().map(a=>`<button class="${ST.tab===a[0]||(['det','vis'].includes(ST.tab)&&a[0]==='visitas')||(ST.tab==='mform'&&a[0]==='materiais')||(ST.tab==='cons'&&a[0]==='painel')||(ST.tab==='gmeta'&&a[0]==='metas')?'on':''}" onclick="${a[0]==='novo'?'novo(null)':`go('${a[0]}')`}">${a[1]}</button>`).join('')}</div></nav>`}
 
 const hojeIso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const LK=v=>ST.D.L.find(y=>y.k===(v.escola_id?'e:':'s:')+(v.escola_id||v.secretaria_id));
@@ -311,12 +313,13 @@ if(op)Object.assign(op.row,p);else{const u=o.find(x=>x.t==='upd'&&x.id===v.id&&!
 gravaOut(o);Object.assign(v,p);if(!v.pendente)v._pu=true;paintVis();toast('Atualizado.');sync()}
 const objX=x=>x.t==='e'?x.e:x.s,GOR={inep:'catálogo do INEP',consultor:'consultor',gestao:'gestão'};
 const mapsDir=(la,lo)=>'https://www.google.com/maps/dir/?api=1&destination='+la+','+lo,mapsPin=(la,lo)=>'https://www.google.com/maps/search/?api=1&query='+la+','+lo;
+const podeGeo=()=>ST.perfil&&(ST.perfil.papel==='consultor'||ST.perfil.papel==='admin');
 function geoCard(x){const o=objX(x),tem=o.latitude!=null&&o.longitude!=null,pend=lerOut().some(p=>p.t==='geo'&&p.id===o.id);
 return `<div class="card"><b>Localização</b>${tem?`<div class="mut">Registrada${o.geo_origem?' ('+esc(GOR[o.geo_origem]||o.geo_origem)+')':''}${o.geo_em?' em '+fd(String(o.geo_em).slice(0,10)):''}${pend?' · pendente de envio':''}</div>
-<div class="pills"><a class="pill on" href="${mapsDir(o.latitude,o.longitude)}" target="_blank" rel="noopener">Como chegar</a><a class="pill" href="${mapsPin(o.latitude,o.longitude)}" target="_blank" rel="noopener">Ver no mapa</a><button class="pill" onclick="geoIniciar('${x.k}')">Atualizar localização</button></div>`
-:`<div class="mut">Ainda não há localização registrada. Quando estiver no local, registre para facilitar as próximas visitas e os roteiros.</div><button class="btn" style="margin-top:10px" onclick="geoIniciar('${x.k}')">Registrar localização aqui</button>`}
+<div class="pills"><a class="pill on" href="${mapsDir(o.latitude,o.longitude)}" target="_blank" rel="noopener">Como chegar</a><a class="pill" href="${mapsPin(o.latitude,o.longitude)}" target="_blank" rel="noopener">Ver no mapa</a>${podeGeo()?`<button class="pill" onclick="geoIniciar('${x.k}')">Atualizar localização</button>`:''}</div>`
+:`<div class="mut">Ainda não há localização registrada.${podeGeo()?' Quando estiver no local, registre para facilitar as próximas visitas e os roteiros.':''}</div>${podeGeo()?`<button class="btn" style="margin-top:10px" onclick="geoIniciar('${x.k}')">Registrar localização aqui</button>`:''}`}
 ${x.t==='e'&&o.endereco?`<div class="mut" style="margin-top:8px">Endereço (INEP): ${esc(o.endereco)}</div>`:''}${x.t==='e'&&o.telefone_inep?`<div class="mut">Telefone (INEP): ${esc(o.telefone_inep)}</div>${acoesTel(o.telefone_inep)}`:''}<div id="geoq" style="margin-top:8px"></div></div>`}
-function geoIniciar(k){const el=$('#geoq');if(!el)return;if(!navigator.geolocation){toast('Este aparelho não permite obter a localização.');return}el.innerHTML='<div class="note">Obtendo a posição... se puder, fique em um lugar aberto.</div>';
+function geoIniciar(k){const el=$('#geoq');if(!el||!podeGeo())return;if(!navigator.geolocation){toast('Este aparelho não permite obter a localização.');return}el.innerHTML='<div class="note">Obtendo a posição... se puder, fique em um lugar aberto.</div>';
 navigator.geolocation.getCurrentPosition(p=>{ST.G={k,la:p.coords.latitude,lo:p.coords.longitude,ac:Math.round(p.coords.accuracy)};geoMostra()},e=>{const q=$('#geoq');if(q)q.innerHTML=`<div class="note"><b>Não foi possível obter a posição.</b> ${e&&e.code===1?'Permita o acesso à localização nas configurações do navegador e tente de novo.':'Vá para um lugar aberto e tente de novo.'}</div>`},{enableHighAccuracy:true,timeout:25000,maximumAge:0})}
 function geoMostra(){const g=ST.G,el=$('#geoq');if(!el||!g)return;const ruim=g.ac>100;
 el.innerHTML=`<div class="note"><b>Posição obtida.</b> Precisão de cerca de ${g.ac} m.${ruim?' <b>A precisão está baixa.</b> Vá para um lugar mais aberto e tente de novo para uma localização melhor.':''}<div class="row" style="margin-top:8px"><button class="btn" style="margin:0" onclick="geoSalva()">${ruim?'Salvar mesmo assim':'Confirmar e salvar'}</button><button class="btn sec" style="margin:0" onclick="geoIniciar('${g.k}')">Tentar de novo</button></div></div>`}
@@ -324,17 +327,29 @@ async function geoSalva(){const g=ST.G,x=g&&ST.D.L.find(y=>y.k===g.k);if(!x)retu
 if(ST.perfil.papel!=='consultor'){if(off())return;const r=await sb.rpc('registrar_localizacao',{p_alvo:x.t==='e'?'escola':'secretaria',p_id:o.id,p_lat:la,p_lon:lo});if(r.error){toast('Não foi possível salvar a localização.');return}
 Object.assign(o,{latitude:la,longitude:lo,geo_origem:'gestao',geo_em:new Date().toISOString()});ST.G=null;toast('Localização salva.');render();return}
 enfileira({t:'geo',alvo:x.t,id:o.id,lat:la,lon:lo,ac:g.ac,em:new Date().toISOString()});aplicaPend();ST.G=null;toast(navigator.onLine&&!ST.off?'Localização salva.':'Localização salva no aparelho. Será enviada quando houver internet.');render();sync()}
+const RECUPERA=false; // troque para true SÓ depois de configurar o envio de e-mails (SMTP) no Supabase
+function formSenha(modo){return `<label for="s1">Nova senha</label><input id="s1" type="password" autocomplete="new-password"><label for="s2">Repita a nova senha</label><input id="s2" type="password" autocomplete="new-password"><div class="mut" style="margin-top:6px">Use pelo menos 8 caracteres.</div><div class="err" id="serr" role="alert"></div><button class="btn" id="sbt" onclick="trocaSenha('${modo}')">Salvar nova senha</button>`}
+async function trocaSenha(modo){const a=$('#s1').value,b=$('#s2').value,er=$('#serr');if(a.length<8){er.textContent='Use pelo menos 8 caracteres.';return}if(a!==b){er.textContent='As duas senhas são diferentes.';return}if(!navigator.onLine){er.textContent='Sem internet. Tente de novo quando houver conexão.';return}
+const bt=$('#sbt');bt.disabled=true;const r=await sb.auth.updateUser({password:a});
+if(r.error){bt.disabled=false;const m=(r.error.message||'').toLowerCase();er.textContent=/same|different/.test(m)?'A nova senha precisa ser diferente da atual.':/weak|short|least|characters/.test(m)?'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.':'Não foi possível salvar. Tente de novo.';return}
+try{await sb.rpc('senha_trocada')}catch(e){}if(ST.perfil)ST.perfil.trocar_senha=false;
+if(modo==='perfil'){toast('Senha alterada.');go('perfil');return}toast('Senha criada.');ST.recup=false;const g=await sb.auth.getSession();if(g.data&&g.data.session){ST.uid=null;home(g.data.session.user)}}
+const senhaHtml=()=>`<button class="back" onclick="go('perfil')">‹ Perfil</button><div class="card">${formSenha('perfil')}</div>`;
+function telaSenha(titulo,texto,modo){app.innerHTML=`<h1 style="margin-top:30px">${titulo}</h1><p class="mut">${texto}</p><div class="card">${formSenha(modo)}</div><button class="btn sec" onclick="sair()">Sair</button>`}
+async function esqueci(){const em=$('#em').value.trim(),er=$('#er');if(!em){er.textContent='Digite o seu e-mail acima e toque de novo em "Esqueci minha senha".';return}
+const r=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});er.style.color='var(--mut)';er.textContent=r.error&&/rate|limit/i.test(r.error.message||'')?'Muitos pedidos. Espere alguns minutos e tente de novo.':'Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Confira também a caixa de spam.'}
 async function trocaCamp(id){ST.camp=id;try{localStorage.setItem('camp',id)}catch(e){}ST.f={q:'',m:'',t:'',s:''};await iniciar2()}
 async function home(user){app.innerHTML='<p class="mut">Carregando...</p>';
-const p=await sb.from('perfis').select('nome,papel,ativo,codigo,setor,email,equipes(nome)').eq('id',user.id).maybeSingle();
+const p=await sb.from('perfis').select('nome,papel,ativo,codigo,setor,email,trocar_senha,equipes(nome)').eq('id',user.id).maybeSingle();
 if(p.error&&netErr(p.error)){const l=lerLast();if(l&&l.uid===user.id){await entraOff(l);return}}
 if(p.error||!p.data||p.data.ativo===false){app.innerHTML=`<h1>${p.error?'Algo deu errado':'Acesso não liberado'}</h1><p class="${p.error?'err':''}">${p.error?esc(p.error.message):'Seu login existe, mas ainda não tem perfil de acesso. Avise o administrador.'}</p><button class="btn sec" onclick="sair()">Sair</button>`;return}
-ST.perfil={...p.data,equipe:p.data.equipes?.nome,id:user.id};const c=await sb.from('campanhas').select('id,nome,ativa').order('nome',{ascending:false});
+ST.perfil={...p.data,equipe:p.data.equipes?.nome,id:user.id};
+if(p.data.trocar_senha){telaSenha('Crie a sua senha','Este é o seu primeiro acesso (ou a sua senha foi redefinida). Crie uma senha só sua para continuar.','forcar');return}const c=await sb.from('campanhas').select('id,nome,ativa').order('nome',{ascending:false});
 if(c.error&&netErr(c.error)){const l=lerLast();if(l&&l.uid===user.id){await entraOff(l);return}}
 if(c.error||!c.data.length){app.innerHTML='<h1>Sem campanha</h1><p>Nenhuma campanha cadastrada.</p>';return}
 ST.camps=c.data;let sv=null;try{sv=localStorage.getItem('camp')}catch(e){}
 ST.camp=(c.data.find(x=>x.id===sv)||c.data.find(x=>x.ativa)||c.data[0]).id;ST.tab=GEST.includes(p.data.papel)?'painel':'hoje';await iniciar2()}
-sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='TOKEN_REFRESHED')return;if(ses&&ses.user){if(ST.uid===ses.user.id&&ST.D)return;ST.uid=ses.user.id;home(ses.user)}else{if(ST.saindo)return;clearTimeout(ST.tl);ST.tl=setTimeout(async()=>{let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}
+sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='PASSWORD_RECOVERY'){ST.recup=true;telaSenha('Nova senha','Digite a nova senha para entrar no CRM BASe.','recuperar');return}if(ST.recup&&ses&&ses.user)return;if(ev==='TOKEN_REFRESHED')return;if(ses&&ses.user){if(ST.uid===ses.user.id&&ST.D)return;ST.uid=ses.user.id;home(ses.user)}else{if(ST.saindo)return;clearTimeout(ST.tl);ST.tl=setTimeout(async()=>{let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}
 if(s&&s.user){if(!ST.D)home(s.user);return}if(!navigator.onLine&&ST.perfil&&ST.D)return;ST.uid=null;ST.D=null;login()},1500)}});
 (async()=>{const l=lerLast();if(!navigator.onLine&&l){await entraOff(l);return}
 try{const r=await sb.auth.getSession();if(!r.data.session)login()}catch(e){if(l)await entraOff(l);else login()}})();
