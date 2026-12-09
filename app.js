@@ -24,7 +24,7 @@ const lerLast=()=>{try{return JSON.parse(localStorage.getItem('crm:last'))}catch
 function salvaCache(R){if(ST.perfil.papel!=='consultor')return;try{localStorage.setItem('crm:last',JSON.stringify({uid:ST.perfil.id,perfil:ST.perfil,camps:ST.camps,camp:ST.camp}));localStorage.setItem('crm:data:'+ST.perfil.id+':'+ST.camp,JSON.stringify({t:Date.now(),R}))}catch(e){}}
 const ESC_COLS='id,codigo,nome,municipio_id,localizacao,classificacao,alunos_ef1,cluster,alvo,escolheu_anterior,consultor_id,latitude,longitude,geo_origem,geo_em,endereco,telefone_inep',SEC_COLS='id,municipio_id,classificacao,consultor_id,latitude,longitude,geo_origem,geo_em,municipios!inner(campanha_id)',VIS_COLS='id,escola_id,secretaria_id,data_visita,hora_inicio,tipo_atividade,tipo_visita,observacoes,proximo_passo,data_retorno,retorno_feito,lancada_crm,consultor_id';
 async function carregar(){const c=ST.camp,cons=ST.perfil.papel==='consultor',nada=Promise.resolve([]),ok=r=>{if(r&&r.error)throw r.error;return (r&&r.data)||[]};
-const [mu,es,se,vi,op,ma,me,pe,eq,ct,mp,cob]=await Promise.all([
+const [mu,es,se,vi,op,ma,me,pe,eq,ct,mp,cob,cid]=await Promise.all([
 all(()=>sb.from('municipios').select('id,nome,classificacao,modelo_ef1').eq('campanha_id',c)),
 cons?all(()=>sb.from('escolas').select(ESC_COLS).eq('campanha_id',c)):nada,
 cons?all(()=>sb.from('secretarias').select(SEC_COLS).eq('municipios.campanha_id',c)):nada,
@@ -34,14 +34,14 @@ sb.from('materiais').select('id,titulo,tipo,url,categoria,fixado,mensagem,usar_t
 all(()=>sb.from('metas').select('id,alvo,classes,quantidade,inicio,fim,consultor_id').eq('campanha_id',c)),
 sb.from('perfis').select('id,nome,equipe_id,codigo').eq('papel','consultor').order('nome'),sb.from('equipes').select('id,nome').order('nome'),
 cons?all(()=>sb.from('contatos').select('id,escola_id,secretaria_id,nome,cargo,email,telefone')):nada,
-cons?Promise.resolve(null):sb.rpc('painel_metas',{p_campanha:c}),cons?Promise.resolve(null):sb.rpc('painel_cobertura',{p_campanha:c})]);
-const R={mu,es,se,vi,op:op.data||[],ma:ma.data||[],me,pe:pe.data||[],eq:eq.data||[],ct,mp:cons?[]:ok(mp),cob:cons?[]:ok(cob)};montar(R);ST.cacheT=Date.now();ST.CC={};salvaCache(R)}
+cons?Promise.resolve(null):sb.rpc('painel_metas',{p_campanha:c}),cons?Promise.resolve(null):sb.rpc('painel_cobertura',{p_campanha:c}),cons?Promise.resolve(null):sb.rpc('painel_cidades',{p_campanha:c})]);
+const R={mu,es,se,vi,op:op.data||[],ma:ma.data||[],me,pe:pe.data||[],eq:eq.data||[],ct,mp:cons?[]:ok(mp),cob:cons?[]:ok(cob),cid:cons?[]:ok(cid)};montar(R);ST.cacheT=Date.now();ST.CC={};salvaCache(R)}
 function montaCart(es,se,vi,MU){const V={};vi.forEach(x=>{const k=(x.escola_id?'e:':'s:')+(x.escola_id||x.secretaria_id);(V[k]=V[k]||[]).push(x)});Object.values(V).forEach(l=>l.sort((a,b)=>b.data_visita.localeCompare(a.data_visita)));
 const L=[...es.map(e=>({k:'e:'+e.id,t:'e',n:e.nome,m:e.municipio_id,c:e.classificacao,cons:e.consultor_id,e})),...se.map(s=>({k:'s:'+s.id,t:'s',n:'Secretaria de Educação de '+(MU[s.municipio_id]?.nome||''),m:s.municipio_id,c:s.classificacao||MU[s.municipio_id]?.classificacao,cons:s.consultor_id,s}))];return {V,L}}
 function montar(R){const {mu,es,se,vi,me}=R,MU={};mu.forEach(m=>MU[m.id]=m);const {V,L}=montaCart(es,se,vi,MU);
 const O={atividade:[],visita:[],cargo:[]};R.op.forEach(o=>O[o.lista]&&O[o.lista].push(o.valor));const keys=new Set(L.map(x=>x.k)),CT={};(R.ct||[]).forEach(c=>{const k=(c.escola_id?'e:':'s:')+(c.escola_id||c.secretaria_id);if(keys.has(k))(CT[k]=CT[k]||[]).push(c)});
 const MPm={};(R.mp||[]).forEach(x=>MPm[x.id]=x);
-ST.D={MU,V,L,O,CT,VI:vi,mats:R.ma,metas:me,pe:R.pe,eq:R.eq,MPm,COB:R.cob||[],mu:mu.sort((a,b)=>a.nome.localeCompare(b.nome))};aplicaPend()}
+ST.D={MU,V,L,O,CT,VI:vi,mats:R.ma,metas:me,pe:R.pe,eq:R.eq,MPm,COB:R.cob||[],CID:R.cid||[],mu:mu.sort((a,b)=>a.nome.localeCompare(b.nome))};aplicaPend()}
 async function usaCache(){const c=lerCache(ST.perfil.id,ST.camp);if(!c){app.innerHTML='<h1>Sem conexão</h1><p>Não há dados salvos neste aparelho. Entre uma vez com internet para baixar a sua carteira.</p><button class="btn sec" onclick="location.reload()">Tentar de novo</button>';return false}ST.off=true;ST.cacheT=c.t;montar(c.R);render();return true}
 async function reconecta(){if(!navigator.onLine){toast('Ainda sem internet.');return}ST.off=false;await iniciar2()}
 async function entraOff(l){ST.uid=l.uid;ST.perfil=l.perfil;ST.camps=l.camps;ST.camp=l.camp;ST.tab='hoje';ST.off=true;return usaCache()}
@@ -61,7 +61,7 @@ function hoje(){const L=[...ST.D.L].filter(x=>x.t==='s'||'ABC'.includes(x.c)).so
 return `<div class="card"><b>${esc(ST.perfil.nome.split(' ')[0])}, esta é a sua carteira</b><div class="mut">${n.length} escolas · ${ST.D.L.length-n.length} secretarias · ${nv} escolas nunca visitadas</div></div>
 ${metasHtml()}<h2>Escolas e secretarias sem visita</h2><p class="mut" style="margin:0 0 8px">As nunca visitadas vêm primeiro, depois as que estão há mais tempo sem visita.</p>${L.map(item).join('')||'<p class="mut">Nenhum local na carteira desta campanha.</p>'}
 <button class="btn sec" onclick="go('visitas')">Ver todos</button>
-${retornosHtml()}<div class="note">Metas e o painel do supervisor chegam nas próximas etapas.</div>`}
+${retornosHtml()}`}
 function listaHtml(){const f=ST.f,q=f.q.toLowerCase(),l=ST.D.L.filter(x=>x.n.toLowerCase().includes(q)&&(!f.m||x.m===f.m)&&(!f.t||x.t===f.t)&&(!f.s||(f.s==='v'?dias(x.k)!==null:f.s==='n'?dias(x.k)===null:dias(x.k)!==null&&dias(x.k)>30))).sort(ord);
 return `<p class="mut">${l.length} locais${l.length>100?' · mostrando os 100 primeiros, use os filtros':''}</p>${l.slice(0,100).map(item).join('')||'<p class="mut">Nada encontrado. Tente outro filtro.</p>'}`}
 function setF(k,v){ST.f[k]=v;if(k==='q'){$('#lista').innerHTML=listaHtml()}else render()}
@@ -77,7 +77,7 @@ return `<button class="back" onclick="go('visitas')">‹ Visitas</button>
 ${x.t==='e'?`<div style="margin-top:8px">${x.e.alvo?'<span class="tag">Alvo</span>':''}${x.e.cluster?`<span class="tag">${esc(x.e.cluster)}</span>`:''}${x.e.escolheu_anterior?`<span class="tag">Escolheu antes: ${esc(x.e.escolheu_anterior)}</span>`:''}${x.e.codigo?`<span class="tag">Código ${esc(x.e.codigo)}</span>`:''}</div>`:''}</div>
 ${geoCard(x)}<div class="note"><b>Modelo em ${esc(m.nome||'')}: ${esc(md)}.</b> ${esc(HINT[md]||'')}<label for="md" style="margin-top:10px">Descobriu o modelo? Altere para o município inteiro</label><select id="md" onchange="mudaModelo('${x.m}',this.value)">${MODS.map(o=>`<option ${o===md?'selected':''}>${o}</option>`).join('')}</select></div>
 <button class="btn" onclick="novo('${x.k}')">Lançar visita aqui</button><h2>Contatos</h2><div id="ct" class="mut">Carregando...</div>
-<h2>Histórico</h2>${h.map(v=>`<button class="item" onclick="abreVis('${v.id}')"><b>${fd(v.data_visita)} · ${esc(v.tipo_atividade||'Visita')}</b><div class="mut">${esc(v.tipo_visita||'')}</div><div>${v.data_retorno&&!v.retorno_feito?`<span class="tag">Retorno em ${fd(v.data_retorno)}</span>`:''}${v.pendente||v._pu?'<span class="tag">Pendente de envio</span>':''}${v.lancada_crm?'':'<span class="tag">Falta lançar na Moderna</span>'}</div></button>`).join('')||'<p class="mut">Ainda sem visitas nesta campanha.</p>'}`}
+<h2>Histórico</h2>${h.map(v=>`<button class="item" onclick="abreVis('${v.id}')"><b>${fd(v.data_visita)} · ${esc(atv(v)||'Visita')}</b><div class="mut">${esc(v.tipo_visita||'')}</div><div>${v.data_retorno&&!v.retorno_feito?`<span class="tag">Retorno em ${fd(v.data_retorno)}</span>`:''}${v.pendente||v._pu?'<span class="tag">Pendente de envio</span>':''}${v.lancada_crm?'':'<span class="tag">Falta lançar na Moderna</span>'}</div></button>`).join('')||'<p class="mut">Ainda sem visitas nesta campanha.</p>'}`}
 const dig=s=>String(s||'').replace(/\D/g,''),norm=s=>{let d=dig(s);if(d.startsWith('55')&&d.length>=12)d=d.slice(2);return d.replace(/^0+/,'').slice(0,11)};
 function fmtTel(s){const d=norm(s);if(d.length<3)return d.length?'('+d:'';const a='('+d.slice(0,2)+') ',r=d.slice(2);return d.length>10?a+r.slice(0,5)+'-'+r.slice(5):r.length>4?a+r.slice(0,4)+'-'+r.slice(4):a+r}
 const telMsg=d=>!d?'':d.length<10?'Telefone incompleto. Use DDD + número.':+d.slice(0,2)<11?'DDD inválido.':d.length===10&&!'2345'.includes(d[2])?'Celular precisa de 11 dígitos: DDD + 9 + número.':d.length===11&&d[2]!=='9'?'Celular com 11 dígitos começa com 9 depois do DDD.':'',telOk=d=>!!d&&!telMsg(d);
@@ -101,7 +101,7 @@ const kv=(a,b)=>`<div class="kv"><span class="mut">${a}</span><b>${esc(b||'não 
 return `<div class="card">${kv('Nome',p.nome)}${kv('Perfil',PAPEL[p.papel]||p.papel)}${kv('Código pessoal',p.codigo)}${kv('Setor',p.setor)}${kv('Equipe',p.equipe)}${kv('E-mail',p.email)}</div>
 ${ST.perfil.papel==='consultor'?`<h2>Minha carteira</h2><div class="card">${kv('Escolas',es.length)}${kv('Secretarias',L.length-es.length)}${kv('Municípios',mu.length)}${kv('Escolas já visitadas',vis+' de '+es.length)}
 <div style="margin-top:8px">${['A','B','C','D'].map(c=>`<span class="tag"><span class="chip ${c}" style="margin-right:4px">${c}</span>${cl(c)}</span>`).join('')}</div></div>
-<h2>Cidades</h2>${mu.map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.n} escolas · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}`:''}
+<h2>Cidades</h2>${mu.map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.n} escolas · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}`:carteiraGestao()}
 <button class="btn sec" onclick="go('sobre')">Sobre os seus dados</button>
 ${ST.perfil.papel==='admin'?'<button class="btn sec" id="bkp" onclick="copiaDados()">Baixar cópia dos dados</button><div class="mut" id="bkpm" style="margin-top:6px"></div>':''}
 <button class="btn sec" onclick="go('senha')">Alterar minha senha</button>
@@ -113,7 +113,7 @@ app.innerHTML=`<header><h1>${T[ST.tab]}</h1>${cs}</header>${banner()}<main>${{ho
 const hojeIso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const LK=v=>ST.D.L.find(y=>y.k===(v.escola_id?'e:':'s:')+(v.escola_id||v.secretaria_id));
 const CARGOS=['Professor(a)','Diretor(a)','Coordenador(a) pedagógico(a)','Secretário(a) escolar','Secretário(a) de educação','Outro'],TVIS=['Presencial','Telefone','WhatsApp','E-mail','Videochamada'],TATV=['Apresentação das novidades','Agendamento','Entrega de material','Acompanhamento da escolha','Reunião com a secretaria','Outra'];
-function novo(k){const x=k?ST.D.L.find(y=>y.k===k):null;ST.N={k:k||'',m:x?x.m:'',q:'',vt:'Presencial',ct:[],cts:[],nc:[],mat:[],mq:'',novoC:false,busy:false};ST.tab='novo';render();scrollTo(0,0);carregaCt()}
+function novo(k){const x=k?ST.D.L.find(y=>y.k===k):null;ST.N={k:k||'',m:x?x.m:'',q:'',vt:'Presencial',ct:[],cts:[],nc:[],mat:[],at:[],mq:'',novoC:false,busy:false};ST.tab='novo';render();scrollTo(0,0);carregaCt()}
 function locOpts(){const N=ST.N,q=N.q.toLowerCase(),l=ST.D.L.filter(x=>(!N.m||x.m===N.m)&&x.n.toLowerCase().includes(q)).sort((a,b)=>a.n.localeCompare(b.n));if(!l.find(x=>x.k===N.k))N.k='';
 return '<option value="">Escolha o local</option>'+l.map(x=>`<option value="${x.k}" ${x.k===N.k?'selected':''}>${esc(x.n)}</option>`).join('')}
 function nMun(v){ST.N.m=v;$('#nl').innerHTML=locOpts();ST.N.ct=[];ST.N.nc=[];carregaCt()}
@@ -146,7 +146,7 @@ return `<p class="mut" style="margin-top:0">Pode lançar visitas de datas passad
 <label for="nq">Buscar pelo nome</label><input id="nq" oninput="nBusca(this.value)">
 <label for="nl">Onde foi a visita</label><select id="nl" onchange="nLocal(this.value)">${locOpts()}</select>
 <div class="row"><div style="flex:1"><label for="nd">Data da visita</label><input id="nd" type="date" value="${hojeIso()}"></div><div style="flex:1"><label for="nh">Horário</label><input id="nh" type="time" value="${new Date().toTimeString().slice(0,5)}"></div></div>
-<label for="na">Tipo de atividade</label><select id="na">${A.map(a=>`<option>${esc(a)}</option>`).join('')}</select>
+<label>Tipo de atividade (escolha uma ou mais)</label><div id="atp">${atHtml()}</div>
 <label>Tipo de visita</label><div id="vtp">${vtHtml()}</div>
 <label>Quem você encontrou</label><div id="ctn"></div>
 <label>Materiais entregues</label><div id="matx">${matHtml()}</div>
@@ -164,7 +164,7 @@ ct=(v.visita_contatos||[]).map(c=>c.contatos?.nome).filter(Boolean).join(', '),m
 const rb=v.data_retorno?`<div class="card"><b>Retorno combinado: ${fd(v.data_retorno)}</b> ${v.retorno_feito?'<span class="tag">Realizado</span>':v.data_retorno<hojeIso()?'<span class="tag">Atrasado</span>':''}<div class="mut">${esc(v.proximo_passo||'sem anotação')}</div>
 <label for="nr">Adiar para</label><input id="nr" type="date" value="${v.data_retorno}"><button class="btn sec" onclick="retorno('m')">Salvar nova data</button><button class="btn sec" onclick="retorno('d')">${v.retorno_feito?'Reabrir retorno':'Marcar como realizado'}</button><button class="btn sec" onclick="retorno('x')">Excluir retorno</button></div>`
 :`<div class="card"><b>Sem retorno combinado</b><label for="nr">Combinar retorno para</label><input id="nr" type="date"><button class="btn sec" onclick="retorno('m')">Salvar retorno</button></div>`;
-el.innerHTML=`<div class="card"><b style="font-size:18px">${esc(x?x.n:'')}</b><div class="mut" style="margin-bottom:12px">${fd(v.data_visita)}${v.hora_inicio?' às '+esc(v.hora_inicio.slice(0,5)):''}${v.pendente||v._pu?' <span class="tag">Pendente de envio</span>':''}</div>${row('Atividade',v.tipo_atividade)}${row('Tipo de visita',v.tipo_visita)}${row('Contatos presentes',ct)}${row('Materiais entregues',mt)}${row('Observações',v.observacoes)}${row('Próximo passo',v.proximo_passo)}</div>${rb}
+el.innerHTML=`<div class="card"><b style="font-size:18px">${esc(x?x.n:'')}</b><div class="mut" style="margin-bottom:12px">${fd(v.data_visita)}${v.hora_inicio?' às '+esc(v.hora_inicio.slice(0,5)):''}${v.pendente||v._pu?' <span class="tag">Pendente de envio</span>':''}</div>${row('Atividade',atv(v))}${row('Tipo de visita',v.tipo_visita)}${row('Contatos presentes',ct)}${row('Materiais entregues',mt)}${row('Observações',v.observacoes)}${row('Próximo passo',v.proximo_passo)}</div>${rb}
 <div class="pills"><button class="pill ${v.lancada_crm?'on':''}" onclick="upd({lancada_crm:${!v.lancada_crm}})">${v.lancada_crm?'Lançada':'Marcar como lançada'} no CRM da Moderna</button></div>
 ${ST.confDel?`<button class="btn" style="background:var(--bad);color:#fff" onclick="delVis()">Confirmar exclusão da visita</button><button class="btn sec" onclick="ST.confDel=false;paintVis()">Cancelar</button>`:`<button class="btn sec" onclick="ST.confDel=true;paintVis()">Excluir visita</button>`}`}
 function retorno(a){const v=ST.V1;if(a==='d')upd({retorno_feito:!v.retorno_feito});else if(a==='x')upd({data_retorno:null,retorno_feito:false});else{const n=$('#nr').value;if(!n){toast('Escolha uma data.');return}upd({data_retorno:n,retorno_feito:false})}}
@@ -292,7 +292,7 @@ async function enviaOp(op){if(op.t==='geo'){const r=await sb.rpc('registrar_loca
 if(op.t==='upd'){const r=await sb.from('visitas').update(op.patch).eq('id',op.id);if(r.error)throw r.error;return}
 op.s=op.s||{c:[],v:0,vc:0,vm:0};
 for(const c of op.nc){if(op.s.c.includes(c.id))continue;await passo(()=>sb.from('contatos').insert({id:c.id,[op.col]:op.aid,nome:c.nome,cargo:c.cargo||null,email:c.email||null,telefone:c.telefone||null}));op.s.c.push(c.id);salvaOp(op)}
-if(!op.s.v){await passo(()=>sb.from('visitas').insert(op.row));op.s.v=1;salvaOp(op)}
+if(!op.s.v){await passo(()=>sb.from('visitas').insert({...op.row,tipo_atividade:op.row.tipo_atividade==null?null:[].concat(op.row.tipo_atividade)}));op.s.v=1;salvaOp(op)}
 const ids=[...op.ct,...op.nc.map(c=>c.id)];if(ids.length&&!op.s.vc){await passo(()=>sb.from('visita_contatos').insert(ids.map(c=>({visita_id:op.id,contato_id:c}))));op.s.vc=1;salvaOp(op)}
 if(op.mrows.length&&!op.s.vm){await passo(()=>sb.from('visita_materiais').insert(op.mrows));op.s.vm=1;salvaOp(op)}}
 async function sync(manual){if(ST.syncing||!ST.perfil||ST.perfil.papel!=='consultor')return;if(!navigator.onLine){if(manual)toast('Sem internet.');return}
@@ -311,9 +311,9 @@ ${o.map(op=>{const k=(op.col==='escola_id'?'e:':'s:')+op.aid,x=op.t==='visita'?S
 return `<div class="card"><b>${op.t==='visita'?'Visita em '+esc(x?x.n:'')+' · '+fd(op.row.data_visita):op.t==='geo'?'Localização de '+esc((ST.D.L.find(y=>y.k===op.alvo+':'+op.id)||{}).n||''):'Alteração em visita de '+esc(l?l.n:'')}</b><div class="mut">${op.erro?'Erro: '+esc(op.erro):'Aguardando envio'}</div><div class="row" style="margin-top:8px">${op.erro?`<button class="btn sec" style="margin:0" onclick="retenta('${op.oid}')">Tentar de novo</button>`:''}${ST.delP===op.oid?`<button class="btn" style="margin:0;background:var(--bad);color:#fff" onclick="descarta('${op.oid}')">Confirmar descarte</button>`:`<button class="btn sec" style="margin:0" onclick="ST.delP='${op.oid}';render()">Descartar</button>`}</div></div>`}).join('')||'<p class="mut">Nenhuma pendência. Tudo enviado.</p>'}`}
 function retenta(oid){const op=lerOut().find(x=>x.oid===oid);if(op){delete op.erro;salvaOp(op)}sync(true)}
 async function descarta(oid){gravaOut(lerOut().filter(x=>x.oid!==oid));ST.delP=null;try{if(navigator.onLine)await carregar();else await usaCache()}catch(e){await usaCache()}toast('Pendência descartada.');render()}
-async function salvar(){const N=ST.N;if(N.busy)return;const x=ST.D.L.find(y=>y.k===N.k),d=$('#nd').value;if(!x){toast('Escolha onde foi a visita.');return}if(!d){toast('Informe a data da visita.');return}
+async function salvar(){const N=ST.N;if(N.busy)return;const x=ST.D.L.find(y=>y.k===N.k),d=$('#nd').value;if(!x){toast('Escolha onde foi a visita.');return}if(!d){toast('Informe a data da visita.');return}if(!N.at.length){toast('Escolha pelo menos um tipo de atividade.');return}
 N.busy=true;const col=x.t==='e'?'escola_id':'secretaria_id',aid=x.k.slice(2),id=uid(),nc=N.nc.map(c=>({id:uid(),...c}));
-enfileira({t:'visita',id,col,aid,row:{id,campanha_id:ST.camp,[col]:aid,data_visita:d,hora_inicio:$('#nh').value||null,tipo_atividade:$('#na').value||null,tipo_visita:N.vt,observacoes:$('#nob').value.trim()||null,proximo_passo:$('#npp').value.trim()||null,data_retorno:$('#nrt').value||null},ct:[...N.ct],nc,mat:[...N.mat],mrows:N.mat.map(m=>({id:uid(),visita_id:id,material_id:m})),s:{c:[],v:0,vc:0,vm:0}});
+enfileira({t:'visita',id,col,aid,row:{id,campanha_id:ST.camp,[col]:aid,data_visita:d,hora_inicio:$('#nh').value||null,tipo_atividade:[...N.at],tipo_visita:N.vt,observacoes:$('#nob').value.trim()||null,proximo_passo:$('#npp').value.trim()||null,data_retorno:$('#nrt').value||null},ct:[...N.ct],nc,mat:[...N.mat],mrows:N.mat.map(m=>({id:uid(),visita_id:id,material_id:m})),s:{c:[],v:0,vc:0,vm:0}});
 aplicaPend();toast(navigator.onLine&&!ST.off?'Visita salva.':'Visita salva no aparelho. Será enviada quando houver internet.');ST.tab='det';ST.id=x.k;render();scrollTo(0,0);sync()}
 async function upd(p){const v=ST.V1,o=lerOut(),op=o.find(x=>x.t==='visita'&&x.id===v.id);
 if(op)Object.assign(op.row,p);else{const u=o.find(x=>x.t==='upd'&&x.id===v.id&&!x.erro);if(u)Object.assign(u.patch,p);else o.push({t:'upd',oid:uid(),id:v.id,patch:{...p}})}
@@ -369,9 +369,23 @@ const x=montaCart(es,se,vi,ST.D.MU);Object.assign(ST.D,{V:x.V,L:x.L,VI:vi,CT:{}}
 async function escolheCons(id){ST.f={q:'',m:'',t:'',s:''};if(!id){ST.gc=null;Object.assign(ST.D,{V:{},L:[],VI:[]});render();return}
 const m=document.querySelector('main');if(m)m.insertAdjacentHTML('beforeend','<p class="mut">Carregando a carteira...</p>');try{await carregaCarteira(id)}catch(e){toast('Não foi possível carregar a carteira.');ST.gc=null}render()}
 async function abreG(k,cid){if(ST.gc!==cid){try{await carregaCarteira(cid)}catch(e){toast('Não foi possível carregar.');return}}abre(k)}
+const atv=v=>[].concat(v.tipo_atividade||[]).join(', ');
+function atHtml(){const A=ST.D.O.atividade.length?ST.D.O.atividade:TATV;return `<div class="pills">${A.map(a=>`<button type="button" class="pill ${ST.N.at.includes(a)?'on':''}" data-a="${esc(a)}" onclick="tgAt(this.dataset.a)">${esc(a)}</button>`).join('')}</div>`}
+function tgAt(a){const x=ST.N.at,i=x.indexOf(a);i<0?x.push(a):x.splice(i,1);$('#atp').innerHTML=atHtml()}
+function carteiraGestao(){const p=ST.perfil,coord=p.papel==='coordenador';
+if(coord&&!p.equipe_id)return '<div class="note">Seu perfil ainda não tem uma equipe cadastrada. Peça ao administrador para vincular você a uma equipe.</div>';
+const cs=ST.D.pe.filter(c=>!coord||c.equipe_id===p.equipe_id),ids=new Set(cs.map(c=>c.id)),CB=(ST.D.COB||[]).filter(x=>ids.has(x.consultor_id)),CD=(ST.D.CID||[]).filter(x=>ids.has(x.consultor_id)),
+n=(a,k)=>a.reduce((s,x)=>s+Number(x[k]),0),nE=n(CB,'total'),nV=n(CB,'visitadas'),nS=n(CD,'secretarias'),cl=a=>[...new Set(a.map(x=>x.classificacao||'–'))].sort(),
+tags=a=>cl(a).map(c=>`<span class="tag"><span class="chip ${c==='–'?'D':esc(c)}" style="margin-right:4px">${esc(c)}</span>${n(a.filter(x=>(x.classificacao||'–')===c),'total')}</span>`).join('');
+const kv=(a,b)=>`<div class="kv"><span class="mut">${a}</span><b>${b}</b></div>`,pm={};CD.forEach(x=>{const m=pm[x.municipio_id]=pm[x.municipio_id]||{e:0,s:0};m.e+=Number(x.escolas);m.s+=Number(x.secretarias)});
+const cid=Object.keys(pm).map(id=>({m:ST.D.mu.find(y=>y.id===id)||{nome:'?'},...pm[id]})).sort((a,b)=>a.m.nome.localeCompare(b.m.nome));
+const eqs=coord?'':ST.D.eq.map(e=>{const c2=ST.D.pe.filter(c=>c.equipe_id===e.id),i2=new Set(c2.map(c=>c.id)),B2=(ST.D.COB||[]).filter(x=>i2.has(x.consultor_id)),S2=(ST.D.CID||[]).filter(x=>i2.has(x.consultor_id));
+return `<div class="card"><b>${esc(e.nome)}</b><div class="mut">${c2.length} consultor${c2.length===1?'':'es'} · ${n(B2,'total')} escolas · ${n(S2,'secretarias')} secretarias</div><div style="margin-top:6px">${tags(B2)}</div></div>`}).join('');
+return `<h2>${coord?'Carteira da '+esc(eqn(p.equipe_id)):'Carteira da campanha'}</h2><div class="card">${kv('Consultores',cs.length)}${kv('Escolas',nE)}${kv('Secretarias',nS)}${kv('Municípios',cid.length)}${kv('Escolas já visitadas',nV+' de '+nE+(nE?' ('+Math.round(nV/nE*100)+'%)':''))}<div style="margin-top:8px">${tags(CB)}</div></div>
+${eqs?'<h2>Por equipe</h2>'+eqs:''}<h2>Cidades</h2>${cid.slice(0,300).map(a=>`<div class="card"><div class="row sp"><b>${esc(a.m.nome)}</b><span class="chip ${esc(a.m.classificacao||'D')}">${esc(a.m.classificacao||'-')}</span></div><div class="mut">${a.e} escolas · ${a.s} secretaria${a.s===1?'':'s'} · modelo: ${esc(a.m.modelo_ef1||'A confirmar')}</div></div>`).join('')||'<p class="mut">Nenhuma cidade na carteira desta campanha.</p>'}`}
 async function trocaCamp(id){ST.camp=id;ST.CC={};ST.gc=null;try{localStorage.setItem('camp',id)}catch(e){}ST.f={q:'',m:'',t:'',s:''};await iniciar2()}
 async function home(user){app.innerHTML='<p class="mut">Carregando...</p>';
-const p=await sb.from('perfis').select('nome,papel,ativo,codigo,setor,email,trocar_senha,equipes(nome)').eq('id',user.id).maybeSingle();
+const p=await sb.from('perfis').select('nome,papel,ativo,codigo,setor,email,trocar_senha,equipe_id,equipes(nome)').eq('id',user.id).maybeSingle();
 if(p.error&&netErr(p.error)){const l=lerLast();if(l&&l.uid===user.id){await entraOff(l);return}}
 if(p.error||!p.data||p.data.ativo===false){app.innerHTML=`<h1>${p.error?'Algo deu errado':'Acesso não liberado'}</h1><p class="${p.error?'err':''}">${p.error?esc(p.error.message):'Seu login existe, mas ainda não tem perfil de acesso. Avise o administrador.'}</p><button class="btn sec" onclick="sair()">Sair</button>`;return}
 ST.perfil={...p.data,equipe:p.data.equipes?.nome,id:user.id};

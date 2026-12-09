@@ -13,7 +13,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:10px}.btn:disabled{opacity:.6}
 .item{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:block}
 .chip{display:inline-block;min-width:26px;text-align:center;padding:1px 8px;border-radius:8px;font-weight:700;font-size:14px;color:var(--priInk)}
-.A{background:var(--A)}.B{background:var(--B)}.C{background:var(--C)}.D{background:var(--D)}
+.A{background:var(--A)}.B{background:var(--B)}.C{background:var(--C)}.D{background:var(--D)}.E{background:#8e5ba5}.F{background:#8a6d3b}
 .tag{font-size:13px;padding:2px 8px;border-radius:8px;background:var(--soft);display:inline-block;margin:2px 4px 2px 0}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.pill{padding:8px 13px;border:1px solid var(--line);border-radius:20px;background:var(--card)}.pill.on{background:var(--pri);color:var(--priInk);border-color:var(--pri)}
 .pill{text-decoration:none}a.pill{color:inherit;display:inline-block}a.pill.on{color:var(--priInk)}
